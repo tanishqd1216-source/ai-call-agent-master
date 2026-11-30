@@ -1,6 +1,13 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
-export const API_KEY_SCOPES = ["events:write", "integrations:read"] as const;
+// events:write       report call events
+// integrations:read  load the company's CRM/MCP connections
+// agents:read        load the company's published agent definitions
+// agents:write       publish a new version of an agent definition
+export const API_KEY_SCOPES = ["events:write", "integrations:read", "agents:read", "agents:write"] as const;
+// What a key gets when none are asked for: everything a running voice agent
+// needs. Publishing definitions is opt-in.
+export const DEFAULT_API_KEY_SCOPES: ApiKeyScope[] = ["events:write", "integrations:read", "agents:read"];
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 
 const KEY_PREFIX = "mrd_";

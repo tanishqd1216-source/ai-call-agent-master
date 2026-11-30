@@ -86,6 +86,7 @@ model Company {
   departments  Department[]
   agents       Agent[]
   apiKeys      ApiKey[]
+  agentDefinitionVersions AgentDefinitionVersion[]
 
   @@index([name])
 }
@@ -149,6 +150,12 @@ model Agent {
   description  String?
   launchUrl    String?
   sortOrder    Int        @default(0)
+  // Stable identifier the voice agent runtime loads this agent's definition
+  // by, e.g. "vetic_outbound". Null while the agent is only a name.
+  key          String?
+  // The AgentDefinitionVersion.version that calls run. Null until one is
+  // published; the runtime then uses the definition built into its own code.
+  activeDefinitionVersion Int?
   department   Department @relation(fields: [departmentId], references: [id])
   departmentId String
   company      Company    @relation(fields: [companyId], references: [id])
@@ -156,9 +163,35 @@ model Agent {
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
+  definitionVersions AgentDefinitionVersion[]
+
+  @@unique([companyId, key])
   @@index([departmentId])
   @@index([companyId])
   @@index([sortOrder])
+}
+
+// --- What makes an agent behave the way it does (prompt, greeting, tools,
+// voice, turn-taking), as the JSON document the voice agent runtime reads
+// (livekit_agent/agent_definition.py). Versions are append-only, so a prompt
+// change can be rolled back by pointing Agent.activeDefinitionVersion at an
+// earlier one. ---
+
+model AgentDefinitionVersion {
+  id          String   @id @default(cuid())
+  agent       Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId     String
+  company     Company  @relation(fields: [companyId], references: [id])
+  companyId   String
+  version     Int
+  definition  Json
+  contentHash String // sha256 of the canonical JSON; see src/lib/agentDefinitions.ts
+  note        String?
+  createdBy   String? // "user:<id>" or "apikey:<id>"
+  createdAt   DateTime @default(now())
+
+  @@unique([agentId, version])
+  @@index([companyId])
 }
 
 // --- CRM / MCP connections. "kind" is a UI label only — both crm and mcp
@@ -194,7 +227,7 @@ model ApiKey {
   name       String
   prefix     String // first characters of the key, for display only
   keyHash    String    @unique
-  scopes     String[] // "events:write" | "integrations:read"
+  scopes     String[] // see API_KEY_SCOPES in src/lib/apiKeys.ts
   lastUsedAt DateTime?
   revokedAt  DateTime?
   createdAt  DateTime  @default(now())

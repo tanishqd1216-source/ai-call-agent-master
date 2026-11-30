@@ -50,6 +50,8 @@ departmentsRouter.get("/departments/:id/agents", async (req, res) => {
         name: a.name,
         description: a.description,
         launchUrl: a.launchUrl,
+        key: a.key,
+        activeDefinitionVersion: a.activeDefinitionVersion,
       })),
     });
   } catch (err) {

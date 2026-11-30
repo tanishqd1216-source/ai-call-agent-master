@@ -174,7 +174,7 @@ export async function deleteIntegration(token: string, id: string): Promise<void
   }
 }
 
-export type ApiKeyScope = "events:write" | "integrations:read";
+export type ApiKeyScope = "events:write" | "integrations:read" | "agents:read" | "agents:write";
 
 export type ApiKey = {
   id: string;

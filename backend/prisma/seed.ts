@@ -33,7 +33,7 @@ async function main() {
     slug: string;
     name: string;
     sortOrder: number;
-    agents: { name: string; launchUrl?: string }[];
+    agents: { name: string; launchUrl?: string; key?: string }[];
   }[] = [
     { slug: "sales", name: "Sales", sortOrder: 0, agents: [{ name: "Inbound Sales Agent" }] },
     { slug: "hr", name: "HR", sortOrder: 1, agents: [{ name: "HR Helpdesk Agent" }] },
@@ -42,8 +42,9 @@ async function main() {
       name: "Customer Support",
       sortOrder: 2,
       agents: [
-        { name: "Inbound Agent", launchUrl: "/inbound" },
-        { name: "Outbound Agent", launchUrl: "/outbound" },
+        // `key` is how the voice agent runtime finds this agent's definition.
+        { name: "Inbound Agent", launchUrl: "/inbound", key: "vetic_inbound" },
+        { name: "Outbound Agent", launchUrl: "/outbound", key: "vetic_outbound" },
       ],
     },
     { slug: "marketing", name: "Marketing", sortOrder: 3, agents: [{ name: "Campaign Agent" }] },
@@ -69,7 +70,11 @@ async function main() {
       });
       const launchUrl = agent.launchUrl ?? null;
       if (existing) {
-        await prisma.agent.update({ where: { id: existing.id }, data: { sortOrder: index, launchUrl } });
+        await prisma.agent.update({
+          where: { id: existing.id },
+          // Never clears a key an admin set by hand.
+          data: { sortOrder: index, launchUrl, ...(agent.key ? { key: agent.key } : {}) },
+        });
       } else {
         await prisma.agent.create({
           data: {
@@ -78,13 +83,16 @@ async function main() {
             companyId: company.id,
             sortOrder: index,
             launchUrl,
+            key: agent.key ?? null,
           },
         });
       }
     }
   }
 
-  // The voice agent needs a key to report call events and load integrations.
+  // The voice agent needs a key to report call events and load integrations
+  // and agent definitions. This first key may also publish definitions
+  // (agents:write), so a fresh install can run tools/sync_agent_definitions.py.
   // Only its hash is stored, so it can be printed just this once.
   const existingKeys = await prisma.apiKey.count({ where: { companyId: company.id } });
   if (existingKeys === 0) {
@@ -93,7 +101,7 @@ async function main() {
       data: {
         companyId: company.id,
         name: "Voice agent (seed)",
-        scopes: ["events:write", "integrations:read"],
+        scopes: ["events:write", "integrations:read", "agents:read", "agents:write"],
         prefix,
         keyHash,
       },
