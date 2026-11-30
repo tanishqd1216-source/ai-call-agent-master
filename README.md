@@ -43,7 +43,20 @@ npm run dev              # next dev, default port 3000
 
 `backend/prisma/seed.ts` provisions one demo company, one admin user (`operator@vetic.in`) and, the first time it runs, one agent API key that it prints once — run `npx prisma db seed` after your first migration. Put that key in the agent repo's `livekit_agent/.env` as `MERIDIAN_API_KEY`; without a key the agent's call events are rejected with 401.
 
-## Tests
+## Deployment
+
+The frontend is hosted on Vercel at https://frontend-indol-two-80.vercel.app (project root: `frontend/`). It replaces the ngrok tunnel to a developer machine that was used before.
+
+Vercel only runs the Next.js app. It renders pages on the server and calls the backend from there, so these must be set in the Vercel project's environment variables, and each must be a public HTTPS URL:
+
+| Variable | Value |
+|---|---|
+| `API_BASE_URL` | The deployed backend. Without it every login fails, because the default is `localhost:4000`. |
+| `WEBCALL_URL` | The deployed `webcall_server.py`. Without it the agent Launch pages load an empty console. Read at build time, so redeploy after changing it. |
+| `NEXT_PUBLIC_SITE_URL` | `https://frontend-indol-two-80.vercel.app` |
+
+The backend and the voice agent are not on Vercel and need their own host. On the backend, add the Vercel URL to `ALLOWED_ORIGINS`.
+
 
 ```bash
 cd backend
