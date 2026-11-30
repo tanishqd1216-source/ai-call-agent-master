@@ -1,3 +1,4 @@
+import type {} from "./types/express.js";
 import express from "express";
 import cors from "cors";
 import { logger } from "./lib/logger.js";
@@ -47,3 +48,6 @@ export function createApp() {
 
   return app;
 }
+
+// Vercel uses this file as the function entry point and needs a default export.
+export default createApp();
