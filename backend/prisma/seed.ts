@@ -29,7 +29,12 @@ async function main() {
     },
   });
 
-  const departments = [
+  const departments: {
+    slug: string;
+    name: string;
+    sortOrder: number;
+    agents: { name: string; launchUrl?: string }[];
+  }[] = [
     { slug: "sales", name: "Sales", sortOrder: 0, agents: [{ name: "Inbound Sales Agent" }] },
     { slug: "hr", name: "HR", sortOrder: 1, agents: [{ name: "HR Helpdesk Agent" }] },
     {

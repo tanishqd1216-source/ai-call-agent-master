@@ -1,0 +1,107 @@
+# The whole product on one machine.
+#
+#   docker compose up --build                  database, backend, frontend
+#   docker compose --profile agent up --build  ...plus the calling console and
+#                                              both voice-agent workers
+#
+# The "agent" profile builds from the vetic-call-analysis repository, expected
+# next to this one (override with AGENT_REPO), and needs real LiveKit, Sarvam
+# and OpenAI credentials. Copy .env.docker.example to .env and fill it in first.
+
+name: meridian
+
+x-agent: &agent
+  build:
+    context: ${AGENT_REPO:-../vetic-call-analysis}/livekit_agent
+  image: meridian-agent
+  profiles: ["agent"]
+  restart: unless-stopped
+  environment: &agent-env
+    LIVEKIT_URL: ${LIVEKIT_URL:-}
+    LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+    LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+    SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+    OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    MERIDIAN_API_URL: http://backend:4000
+    MERIDIAN_API_KEY: ${MERIDIAN_API_KEY:-}
+    VETIC_MONGO_URI: ${VETIC_MONGO_URI:-}
+    LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
+    LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
+    LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-vetic-calling-agent}
+  volumes:
+    - agent-data:/data
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: meridian
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: meridian
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U meridian -d meridian"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    image: meridian-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://meridian:${POSTGRES_PASSWORD}@db:5432/meridian
+      INTEGRATIONS_ENCRYPTION_KEY: ${INTEGRATIONS_ENCRYPTION_KEY:?set INTEGRATIONS_ENCRYPTION_KEY in .env}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    ports:
+      - "${BACKEND_PORT:-4000}:4000"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        WEBCALL_URL: http://webcall:8080
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+    image: meridian-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      API_BASE_URL: http://backend:4000
+      WEBCALL_SHARED_SECRET: ${WEBCALL_SHARED_SECRET:?set WEBCALL_SHARED_SECRET in .env}
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+
+  # The console is deliberately not published on a host port: it is reached
+  # only through the frontend, which checks the user's session first.
+  webcall:
+    <<: *agent
+    command: ["python", "webcall_server.py"]
+    environment:
+      <<: *agent-env
+      WEBCALL_SHARED_SECRET: ${WEBCALL_SHARED_SECRET:?set WEBCALL_SHARED_SECRET in .env}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 40s
+      retries: 5
+
+  agent-inbound:
+    <<: *agent
+    command: ["python", "agent_inbound.py", "start"]
+
+  agent-outbound:
+    <<: *agent
+    command: ["python", "agent_outbound.py", "start"]
+
+volumes:
+  db-data:
+  agent-data:

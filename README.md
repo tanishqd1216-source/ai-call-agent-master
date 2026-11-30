@@ -53,9 +53,40 @@ Vercel only runs the Next.js app. It renders pages on the server and calls the b
 |---|---|
 | `API_BASE_URL` | The deployed backend. Without it every login fails, because the default is `localhost:4000`. |
 | `WEBCALL_URL` | The deployed `webcall_server.py`. Without it the agent Launch pages load an empty console. Read at build time, so redeploy after changing it. |
+| `WEBCALL_SHARED_SECRET` | The same value the webcall server is started with. Required once the console is reachable over a network. |
 | `NEXT_PUBLIC_SITE_URL` | `https://frontend-indol-two-80.vercel.app` |
 
 The backend and the voice agent are not on Vercel and need their own host. On the backend, add the Vercel URL to `ALLOWED_ORIGINS`.
+
+### Running everything in containers
+
+`docker-compose.yml` starts the whole product: Postgres, the backend, the frontend and, optionally, the calling console and both voice-agent workers.
+
+```bash
+cp .env.docker.example .env      # then fill in the three required values
+docker compose up --build -d     # database, backend, frontend
+docker compose run --rm backend npm run db:seed:prod   # first run only: demo company, login and an agent API key
+```
+
+Open http://localhost:3000 and sign in with the login the seed prints.
+
+To add the calling console and the agents, check out [vetic-call-analysis](https://github.com/tanishqd1216-source/vetic-call-analysis) next to this repository, put the LiveKit, Sarvam and OpenAI credentials and the seed's `MERIDIAN_API_KEY` in `.env`, then:
+
+```bash
+docker compose --profile agent up --build -d
+```
+
+| Service | Image | Notes |
+|---|---|---|
+| `db` | `postgres:16` | Data in the `db-data` volume. Swap for a managed Postgres by changing `DATABASE_URL`. |
+| `backend` | `backend/Dockerfile` | Applies pending migrations on start (`RUN_MIGRATIONS=false` to skip). Health check on `/health`. |
+| `frontend` | `frontend/Dockerfile` | Only needed when not using Vercel. `WEBCALL_URL` is a build argument because Next.js bakes the console proxy target into the build. |
+| `webcall` | agent repo's `livekit_agent/Dockerfile` | The calling console. Not published on a host port; see below. |
+| `agent-inbound`, `agent-outbound` | same image | Long-running LiveKit workers. They must stay up to take calls. |
+
+**How the console is protected.** `webcall_server.py` can place calls and change agent settings and has no login of its own. The frontend's `proxy.ts` checks the user's session with the backend on every console request (`/webcall`, `/inbound`, `/outbound`, `/token`, `/recording`, `/live`, `/api/*`) and only then forwards it, adding the `WEBCALL_SHARED_SECRET` header that the console requires. So the console answers only to a logged-in dashboard user, whether it runs in compose or behind Vercel. A confirmed session is cached for 30 seconds, so a logout can take that long to cut off the console.
+
+**Before exposing this to the internet:** put the frontend behind HTTPS (the session cookie is marked `Secure` in production, so login does not work over plain HTTP except on `localhost`), do not publish the backend port unless the agents run elsewhere, and change the seeded password.
 
 
 ```bash

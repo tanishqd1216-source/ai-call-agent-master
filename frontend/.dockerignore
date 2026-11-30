@@ -1,0 +1,10 @@
+node_modules
+.next
+.env
+.env.*
+!.env.local.example
+*.log
+*.tsbuildinfo
+.vercel
+Dockerfile
+.dockerignore
