@@ -1,6 +1,7 @@
 import { apiBaseUrl } from "@/lib/api";
 
-export type ErpUser = { id: string; email: string; name: string | null };
+export type ErpRole = "admin" | "operator" | "viewer";
+export type ErpUser = { id: string; email: string; name: string | null; role: ErpRole };
 export type ErpCompany = { id: string; name: string };
 
 export type LoginResult =
@@ -91,6 +92,15 @@ export async function listDepartmentsWithAgents(token: string): Promise<Departme
   return details.filter((d): d is DepartmentDetail => d !== null);
 }
 
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 export type Integration = {
   id: string;
   name: string;
@@ -133,7 +143,9 @@ export async function createIntegration(
     body: JSON.stringify(input),
     cache: "no-store",
   });
-  if (!res.ok) throw new Error(`Failed to create integration (${res.status})`);
+  if (!res.ok) {
+    throw new ApiError(res.status, `Failed to create integration (${res.status})`);
+  }
   return res.json();
 }
 
@@ -159,5 +171,52 @@ export async function deleteIntegration(token: string, id: string): Promise<void
   });
   if (!res.ok && res.status !== 404) {
     throw new Error(`Failed to delete integration (${res.status})`);
+  }
+}
+
+export type ApiKeyScope = "events:write" | "integrations:read";
+
+export type ApiKey = {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: ApiKeyScope[];
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+};
+
+export async function listApiKeys(token: string): Promise<ApiKey[]> {
+  const res = await fetch(`${apiBaseUrl()}/api/api-keys`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!res.ok) throw new ApiError(res.status, `Failed to load API keys (${res.status})`);
+  return res.json();
+}
+
+// The returned `key` is the only time the plaintext is ever available.
+export async function createApiKey(
+  token: string,
+  name: string,
+): Promise<ApiKey & { key: string }> {
+  const res = await fetch(`${apiBaseUrl()}/api/api-keys`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new ApiError(res.status, `Failed to create API key (${res.status})`);
+  return res.json();
+}
+
+export async function revokeApiKey(token: string, id: string): Promise<void> {
+  const res = await fetch(`${apiBaseUrl()}/api/api-keys/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!res.ok && res.status !== 404) {
+    throw new ApiError(res.status, `Failed to revoke API key (${res.status})`);
   }
 }

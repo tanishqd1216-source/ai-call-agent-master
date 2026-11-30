@@ -82,3 +82,14 @@ export const updateIntegrationSchema = z.object({
 });
 
 export type UpdateIntegrationInput = z.infer<typeof updateIntegrationSchema>;
+
+export const createApiKeySchema = z.object({
+  name: z.string().min(1).max(100),
+  scopes: z
+    .array(z.enum(["events:write", "integrations:read"]))
+    .min(1)
+    .optional()
+    .default(["events:write", "integrations:read"]),
+});
+
+export type CreateApiKeyInput = z.infer<typeof createApiKeySchema>;

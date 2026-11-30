@@ -1,4 +1,5 @@
 import { listCalls, getStats } from "@/lib/api";
+import { requireSession } from "@/lib/auth";
 import { StatCard } from "@/components/StatCard";
 import { FilterBar } from "@/components/FilterBar";
 import { CallsTable } from "@/components/CallsTable";
@@ -15,10 +16,11 @@ export default async function DashboardPage({
 }: {
   searchParams: SearchParams;
 }) {
+  const { token } = await requireSession();
   const filters = await searchParams;
   const [callsResponse, stats] = await Promise.all([
-    listCalls({ ...filters, limit: 50 }),
-    getStats(),
+    listCalls(token, { ...filters, limit: 50 }),
+    getStats(token),
   ]);
 
   return (

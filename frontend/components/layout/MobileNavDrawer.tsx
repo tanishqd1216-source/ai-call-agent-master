@@ -27,6 +27,8 @@ export function MobileNavDrawer({
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
+  // Deliberate: close the drawer whenever navigation changes the route.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setOpen(false), [pathname]);
 
   function toggleSection(key: string) {
@@ -164,6 +166,18 @@ export function MobileNavDrawer({
                 )}
               >
                 Call Summary
+              </Link>
+
+              <Link
+                href="/erp/integrations"
+                className={cn(
+                  "block rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                  pathname === "/erp/integrations"
+                    ? "bg-sidebar-accent text-sidebar-foreground"
+                    : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                )}
+              >
+                Integrations
               </Link>
 
               <div className="my-3 h-px bg-sidebar-border" />

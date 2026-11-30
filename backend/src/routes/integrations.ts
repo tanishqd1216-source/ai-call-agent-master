@@ -2,6 +2,9 @@ import { Router } from "express";
 import { prisma } from "../lib/prisma.js";
 import { logger } from "../lib/logger.js";
 import { requireAuth } from "../middleware/requireAuth.js";
+import { requireRole } from "../middleware/requireRole.js";
+import { requireApiKey } from "../middleware/requireApiKey.js";
+import { safeEqual } from "../lib/apiKeys.js";
 import { encrypt, decrypt } from "../lib/crypto.js";
 import { createIntegrationSchema, updateIntegrationSchema } from "../lib/schemas.js";
 
@@ -26,6 +29,9 @@ function serialize(integration: {
 
 integrationsRouter.use("/integrations", requireAuth);
 
+// Connections hold third-party credentials, so only admins may change them.
+const adminOnly = requireRole("admin");
+
 integrationsRouter.get("/integrations", async (req, res) => {
   try {
     const integrations = await prisma.integration.findMany({
@@ -39,7 +45,7 @@ integrationsRouter.get("/integrations", async (req, res) => {
   }
 });
 
-integrationsRouter.post("/integrations", async (req, res) => {
+integrationsRouter.post("/integrations", adminOnly, async (req, res) => {
   const parsed = createIntegrationSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "invalid integration payload", details: parsed.error.issues });
@@ -60,19 +66,20 @@ integrationsRouter.post("/integrations", async (req, res) => {
   }
 });
 
-integrationsRouter.patch("/integrations/:id", async (req, res) => {
+integrationsRouter.patch("/integrations/:id", adminOnly, async (req, res) => {
   const parsed = updateIntegrationSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "invalid integration payload", details: parsed.error.issues });
   }
+  const id = String(req.params.id);
   try {
-    const existing = await prisma.integration.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.integration.findUnique({ where: { id } });
     if (!existing || existing.companyId !== req.auth!.company.id) {
       return res.status(404).json({ error: "integration not found" });
     }
     const { authToken, ...fields } = parsed.data;
     const integration = await prisma.integration.update({
-      where: { id: req.params.id },
+      where: { id },
       data: {
         ...fields,
         ...(authToken !== undefined ? { authToken: authToken ? encrypt(authToken) : null } : {}),
@@ -80,31 +87,62 @@ integrationsRouter.patch("/integrations/:id", async (req, res) => {
     });
     res.json(serialize(integration));
   } catch (err) {
-    logger.error({ err, integrationId: req.params.id }, "failed to update integration");
+    logger.error({ err, integrationId: id }, "failed to update integration");
     res.status(500).json({ error: "failed to update integration" });
   }
 });
 
-integrationsRouter.delete("/integrations/:id", async (req, res) => {
+integrationsRouter.delete("/integrations/:id", adminOnly, async (req, res) => {
+  const id = String(req.params.id);
   try {
-    const existing = await prisma.integration.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.integration.findUnique({ where: { id } });
     if (!existing || existing.companyId !== req.auth!.company.id) {
       return res.status(404).json({ error: "integration not found" });
     }
-    await prisma.integration.delete({ where: { id: req.params.id } });
+    await prisma.integration.delete({ where: { id } });
     res.status(204).end();
   } catch (err) {
-    logger.error({ err, integrationId: req.params.id }, "failed to delete integration");
+    logger.error({ err, integrationId: id }, "failed to delete integration");
     res.status(500).json({ error: "failed to delete integration" });
   }
 });
 
-// Service-to-service only — called by the livekit_agent Python process at
-// call time, not by a logged-in browser session. Gated by a shared secret
-// instead of requireAuth since there is no user session on that side.
+async function loadForAgent(companyId: string) {
+  const integrations = await prisma.integration.findMany({
+    where: { companyId, enabled: true },
+    orderBy: { createdAt: "asc" },
+  });
+  return integrations.map((i) => ({
+    id: i.id,
+    name: i.name,
+    kind: i.kind,
+    provider: i.provider,
+    serverUrl: i.serverUrl,
+    transport: i.transport,
+    authToken: i.authToken ? decrypt(i.authToken) : null,
+    allowedTools: i.allowedTools,
+  }));
+}
+
+// Called by the voice agent process at call start. The company comes from the
+// API key, so one tenant's key can never read another tenant's credentials.
+integrationsRouter.get("/agent/integrations", requireApiKey("integrations:read"), async (req, res) => {
+  const companyId = req.machine!.companyId;
+  try {
+    res.json(await loadForAgent(companyId));
+  } catch (err) {
+    logger.error({ err, companyId }, "failed to load agent integrations");
+    res.status(500).json({ error: "failed to load integrations" });
+  }
+});
+
+// Legacy service-to-service route: one shared secret for every tenant, with
+// the tenant named by the caller. Disabled unless INTERNAL_API_KEY is set;
+// prefer GET /api/agent/integrations with a per-company API key.
 integrationsRouter.get("/internal/integrations", async (req, res) => {
+  const expected = process.env.INTERNAL_API_KEY;
   const key = req.header("x-internal-api-key");
-  if (!key || key !== process.env.INTERNAL_API_KEY) {
+  if (!expected || !key || !safeEqual(key, expected)) {
     return res.status(401).json({ error: "unauthenticated" });
   }
   const companyId = req.query.companyId;
@@ -112,21 +150,7 @@ integrationsRouter.get("/internal/integrations", async (req, res) => {
     return res.status(400).json({ error: "companyId is required" });
   }
   try {
-    const integrations = await prisma.integration.findMany({
-      where: { companyId, enabled: true },
-    });
-    res.json(
-      integrations.map((i) => ({
-        id: i.id,
-        name: i.name,
-        kind: i.kind,
-        provider: i.provider,
-        serverUrl: i.serverUrl,
-        transport: i.transport,
-        authToken: i.authToken ? decrypt(i.authToken) : null,
-        allowedTools: i.allowedTools,
-      })),
-    );
+    res.json(await loadForAgent(companyId));
   } catch (err) {
     logger.error({ err, companyId }, "failed to load internal integrations");
     res.status(500).json({ error: "failed to load internal integrations" });

@@ -11,11 +11,12 @@ The persistence + observability layer for the [Vetic voice agent](https://github
 
 | Area | Routes / pages | Notes |
 |---|---|---|
-| **Call observability** | `/calls-history`, `/calls-history/:callId`; `POST /api/events`, `GET /api/calls*` | Real call history ingested from the LiveKit agent's own event reporting — per-turn latency breakdown (EOU/STT/LLM-TTFT/TTS-TTFB), token counts, business fields (owner/pet/service/clinic/city). |
-| **ERP department/agent picker** | `/erp`, `/erp/departments/:id/agents/:id/launch`; `GET /api/departments*` | Launches the agent's own webcall console (`webcall_server.py`) inside an iframe rather than reimplementing call placement. |
-| **CRM / MCP integrations** | `GET/POST/PATCH/DELETE /api/integrations`, `GET /api/internal/integrations` | AES-256-GCM-encrypted connection config, consumed by the LiveKit agent at call time via the internal service-to-service route. Backend-complete; no frontend page currently links to it. |
-| **Auth** | `/` (login), `POST /api/auth/*` | Real bcrypt + opaque-session auth (not a stub), gating `/erp` and `/calls-history`. Single-tenant in practice — the schema supports multiple companies, but nothing exposes provisioning one; `prisma/seed.ts` creates exactly one demo tenant. |
-| **Marketing site** | `/capabilities/*`, `/industries/*`, `/use-cases/*`, `/developers/*`, `/book-demo`, etc. | Public, unauthenticated. Some pages show hardcoded stats (e.g. "92%+ First-Contact Resolution") that are not computed from real data — a known, open issue, not yet reconciled. |
+| **Call observability** | `/calls-history`, `/calls-history/:callId`; `POST /api/events`, `GET /api/calls*` | Real call history ingested from the LiveKit agent's own event reporting — per-turn latency breakdown (EOU/STT/LLM-TTFT/TTS-TTFB), token counts, business fields (owner/pet/service/clinic/city). Ingestion needs a company API key; reads need a session and only return that company's calls. |
+| **ERP department/agent picker** | `/erp`, `/erp/departments/:id/agents/:id/launch`; `GET /api/departments*` | Launches the agent's own webcall console (`webcall_server.py`) inside an iframe rather than reimplementing call placement. Departments and agents belong to a company. |
+| **CRM / MCP integrations** | `/erp/integrations`; `GET/POST/PATCH/DELETE /api/integrations`, `GET /api/agent/integrations` | AES-256-GCM-encrypted connection config, loaded by the LiveKit agent at call start (`integrations_loader.py` in the agent repo). Admins manage connections on the Integrations page. |
+| **Agent API keys** | `/erp/integrations`; `GET/POST/DELETE /api/api-keys` | Per-company machine credentials for the voice agent, sent as `X-Api-Key`. Scopes: `events:write`, `integrations:read`. The plaintext is shown once at creation; only a SHA-256 is stored. Revoking takes effect immediately. |
+| **Auth** | `/` (login), `POST /api/auth/*` | Real bcrypt + opaque-session auth (not a stub). Users have a role: `admin` (manages integrations and API keys), `operator`, `viewer`. The schema is multi-tenant and every query is company-scoped, but nothing exposes provisioning a company or user yet; `prisma/seed.ts` creates one demo tenant with one admin. |
+| **Marketing site** | `/capabilities/*`, `/industries/*`, `/use-cases/*`, `/developers/*`, `/book-demo`, etc. | Public, unauthenticated. Shows hardcoded stats and sample testimonials that are not computed from real data. Every page carries a visible note saying they are illustrative (`components/marketing/IllustrativeNote.tsx`); replace them with computed figures before dropping the note. |
 
 ## Eval tracking has moved
 
@@ -40,10 +41,25 @@ npm install
 npm run dev              # next dev, default port 3000
 ```
 
-`backend/prisma/seed.ts` provisions one demo company/user (`operator@vetic.in`) idempotently — run `npx prisma db seed` after your first migration if you need a login to test with.
+`backend/prisma/seed.ts` provisions one demo company, one admin user (`operator@vetic.in`) and, the first time it runs, one agent API key that it prints once — run `npx prisma db seed` after your first migration. Put that key in the agent repo's `livekit_agent/.env` as `MERIDIAN_API_KEY`; without a key the agent's call events are rejected with 401.
+
+## Tests
+
+```bash
+cd backend
+npm test                 # unit tests only
+TEST_DATABASE_URL="postgresql://..." npm test   # plus the API integration suite
+```
+
+The integration suite (`src/__tests__/api.integration.test.ts`) runs the real Express app against a real Postgres and covers authentication, role checks and tenant isolation (company A cannot read or write company B's calls, departments, integrations or keys). It needs an empty database with migrations applied (`DATABASE_URL=$TEST_DATABASE_URL npx prisma migrate deploy`) and only ever uses `TEST_DATABASE_URL`, never `DATABASE_URL`. CI (`.github/workflows/ci.yml`) runs typecheck, both test suites and both builds on every push.
+
+## Upgrading an existing database
+
+Migration `20261130200000_tenant_scoping_roles_api_keys` adds a required `companyId` to `Call`, `Department` and `Agent`, and a `role` to `User`. Existing rows are assigned to the oldest company and existing users become `admin`, since everything before it was single-tenant. After deploying it, create an agent API key and set `MERIDIAN_API_KEY` on the agent, or its events will be rejected.
 
 ## Known open issues
 
-- Marketing pages' hardcoded conversion stats aren't derived from real `Call`/eval data.
-- `POST /api/events` and `GET /api/calls*` have no auth — anyone who can reach the backend can post call events or read call history.
-- CRM/MCP integration management is backend-complete but has no linked frontend page yet.
+- Marketing figures and testimonials are illustrative, not derived from real `Call` data (labelled as such on the site).
+- No UI or API to create a company or invite users; tenants are provisioned through the seed script or the database.
+- `callId` is unique across all companies. A second company reusing another's `callId` gets a 409 rather than its own row.
+- No rate limiting on `POST /api/auth/login` or `POST /api/events`.

@@ -75,15 +75,27 @@ export function apiBaseUrl(): string {
   return process.env.API_BASE_URL ?? "http://localhost:4000";
 }
 
-async function apiFetch<T>(path: string): Promise<T> {
-  const res = await fetch(`${apiBaseUrl()}${path}`, { cache: "no-store" });
+// Every call-history endpoint is scoped to the signed-in user's company, so
+// each request carries that user's session token.
+function authHeaders(token: string): HeadersInit {
+  return { Authorization: `Bearer ${token}` };
+}
+
+async function apiFetch<T>(token: string, path: string): Promise<T> {
+  const res = await fetch(`${apiBaseUrl()}${path}`, {
+    headers: authHeaders(token),
+    cache: "no-store",
+  });
   if (!res.ok) {
     throw new Error(`API request to ${path} failed with status ${res.status}`);
   }
   return res.json() as Promise<T>;
 }
 
-export function listCalls(filters: CallListFilters = {}): Promise<CallsListResponse> {
+export function listCalls(
+  token: string,
+  filters: CallListFilters = {},
+): Promise<CallsListResponse> {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
     if (value !== undefined && value !== "") {
@@ -91,11 +103,12 @@ export function listCalls(filters: CallListFilters = {}): Promise<CallsListRespo
     }
   }
   const query = params.toString();
-  return apiFetch<CallsListResponse>(`/api/calls${query ? `?${query}` : ""}`);
+  return apiFetch<CallsListResponse>(token, `/api/calls${query ? `?${query}` : ""}`);
 }
 
-export function getCall(callId: string): Promise<CallDetail | null> {
+export function getCall(token: string, callId: string): Promise<CallDetail | null> {
   return fetch(`${apiBaseUrl()}/api/calls/${encodeURIComponent(callId)}`, {
+    headers: authHeaders(token),
     cache: "no-store",
   }).then(async (res) => {
     if (res.status === 404) return null;
@@ -104,7 +117,6 @@ export function getCall(callId: string): Promise<CallDetail | null> {
   });
 }
 
-export function getStats(): Promise<CallStats> {
-  return apiFetch<CallStats>("/api/calls/stats");
+export function getStats(token: string): Promise<CallStats> {
+  return apiFetch<CallStats>(token, "/api/calls/stats");
 }
-

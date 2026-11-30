@@ -2,8 +2,12 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { logger } from "../lib/logger.js";
+import { requireAuth } from "../middleware/requireAuth.js";
 
 export const callsRouter = Router();
+
+// Every read below is filtered by the logged-in user's company.
+callsRouter.use("/calls", requireAuth);
 
 const listQuerySchema = z.object({
   direction: z.enum(["inbound", "outbound"]).optional(),
@@ -20,16 +24,17 @@ callsRouter.get("/calls", async (req, res) => {
     return res.status(400).json({ error: "invalid query", issues: parsed.error.issues });
   }
   const { direction, category, resolution, status, limit, offset } = parsed.data;
+  const where = { companyId: req.auth!.company.id, direction, category, resolution, status };
 
   try {
     const [calls, total] = await Promise.all([
       prisma.call.findMany({
-        where: { direction, category, resolution, status },
+        where,
         orderBy: { startedAt: "desc" },
         take: limit,
         skip: offset,
       }),
-      prisma.call.count({ where: { direction, category, resolution, status } }),
+      prisma.call.count({ where }),
     ]);
     res.json({ calls, total, limit, offset });
   } catch (err) {
@@ -38,13 +43,15 @@ callsRouter.get("/calls", async (req, res) => {
   }
 });
 
-callsRouter.get("/calls/stats", async (_req, res) => {
+callsRouter.get("/calls/stats", async (req, res) => {
+  const companyId = req.auth!.company.id;
   try {
     const [totalCalls, byDirection, byResolution, turnAgg] = await Promise.all([
-      prisma.call.count(),
-      prisma.call.groupBy({ by: ["direction"], _count: true }),
-      prisma.call.groupBy({ by: ["resolution"], _count: true }),
+      prisma.call.count({ where: { companyId } }),
+      prisma.call.groupBy({ by: ["direction"], where: { companyId }, _count: true }),
+      prisma.call.groupBy({ by: ["resolution"], where: { companyId }, _count: true }),
       prisma.callTurn.aggregate({
+        where: { call: { companyId } },
         _avg: { responseLatencySeconds: true },
         _sum: { inputTokens: true, outputTokens: true },
         _count: true,
@@ -68,8 +75,8 @@ callsRouter.get("/calls/stats", async (_req, res) => {
 
 callsRouter.get("/calls/:callId", async (req, res) => {
   try {
-    const call = await prisma.call.findUnique({
-      where: { callId: req.params.callId },
+    const call = await prisma.call.findFirst({
+      where: { callId: req.params.callId, companyId: req.auth!.company.id },
       include: {
         turns: { orderBy: { turn: "asc" } },
         events: { orderBy: { createdAt: "asc" } },

@@ -1,5 +1,6 @@
 "use client";
 
+import { IllustrativeNote } from "@/components/marketing/IllustrativeNote";
 import { useState } from "react";
 import { motion, type Variants } from "framer-motion";
 import { CheckCircle2, LineChart, Mic, Quote, Sparkles } from "lucide-react";
@@ -103,7 +104,7 @@ export default function BookDemoPage() {
               See Meridian Handle a Real Conversation, Live
             </h1>
             <p className="mt-5 text-muted-foreground leading-relaxed">
-              Book a short walkthrough with our team — we'll show Meridian answering, assisting, and analyzing
+              Book a short walkthrough with our team — we&apos;ll show Meridian answering, assisting, and analyzing
               on a conversation shaped around your actual use case, not a canned script.
             </p>
           </div>
@@ -114,7 +115,7 @@ export default function BookDemoPage() {
                 <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
                   <CheckCircle2 className="h-6 w-6" />
                 </span>
-                <h2 className="text-lg font-semibold">You're on the list</h2>
+                <h2 className="text-lg font-semibold">You&apos;re on the list</h2>
                 <p className="text-sm text-muted-foreground max-w-xs">
                   Someone from our team will reach out shortly to find a time that works for you.
                 </p>
@@ -206,6 +207,7 @@ export default function BookDemoPage() {
               </motion.div>
             ))}
           </motion.div>
+          <IllustrativeNote className="mt-8 text-center" />
         </div>
       </RevealSection>
 

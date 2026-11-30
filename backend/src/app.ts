@@ -6,6 +6,7 @@ import { callsRouter } from "./routes/calls.js";
 import { authRouter } from "./routes/auth.js";
 import { departmentsRouter } from "./routes/departments.js";
 import { integrationsRouter } from "./routes/integrations.js";
+import { apiKeysRouter } from "./routes/apiKeys.js";
 
 const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? "")
   .split(",")
@@ -35,6 +36,7 @@ export function createApp() {
   app.use("/api", authRouter);
   app.use("/api", departmentsRouter);
   app.use("/api", integrationsRouter);
+  app.use("/api", apiKeysRouter);
 
   app.use(
     (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

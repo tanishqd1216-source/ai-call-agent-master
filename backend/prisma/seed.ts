@@ -2,6 +2,7 @@ import "dotenv/config";
 import { PrismaClient } from "../generated/prisma/client.js";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { hashPassword } from "../src/lib/passwords.js";
+import { generateApiKey } from "../src/lib/apiKeys.js";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
@@ -23,6 +24,7 @@ async function main() {
       email: TEST_EMAIL,
       passwordHash: await hashPassword(TEST_PASSWORD),
       name: "Operator",
+      role: "admin",
       companyId: company.id,
     },
   });
@@ -51,9 +53,9 @@ async function main() {
 
   for (const dept of departments) {
     const department = await prisma.department.upsert({
-      where: { slug: dept.slug },
+      where: { companyId_slug: { companyId: company.id, slug: dept.slug } },
       update: { name: dept.name, sortOrder: dept.sortOrder },
-      create: { slug: dept.slug, name: dept.name, sortOrder: dept.sortOrder },
+      create: { companyId: company.id, slug: dept.slug, name: dept.name, sortOrder: dept.sortOrder },
     });
 
     for (const [index, agent] of dept.agents.entries()) {
@@ -65,10 +67,33 @@ async function main() {
         await prisma.agent.update({ where: { id: existing.id }, data: { sortOrder: index, launchUrl } });
       } else {
         await prisma.agent.create({
-          data: { name: agent.name, departmentId: department.id, sortOrder: index, launchUrl },
+          data: {
+            name: agent.name,
+            departmentId: department.id,
+            companyId: company.id,
+            sortOrder: index,
+            launchUrl,
+          },
         });
       }
     }
+  }
+
+  // The voice agent needs a key to report call events and load integrations.
+  // Only its hash is stored, so it can be printed just this once.
+  const existingKeys = await prisma.apiKey.count({ where: { companyId: company.id } });
+  if (existingKeys === 0) {
+    const { key, prefix, keyHash } = generateApiKey();
+    await prisma.apiKey.create({
+      data: {
+        companyId: company.id,
+        name: "Voice agent (seed)",
+        scopes: ["events:write", "integrations:read"],
+        prefix,
+        keyHash,
+      },
+    });
+    console.log(`Agent API key (shown once, set as MERIDIAN_API_KEY in livekit_agent/.env): ${key}`);
   }
 
   console.log("Seed complete.");

@@ -5,11 +5,14 @@ import { requireAuth } from "../middleware/requireAuth.js";
 
 export const departmentsRouter = Router();
 
-departmentsRouter.use(requireAuth);
+// Scoped to /departments: a bare router-level `use(requireAuth)` would also
+// run for every later /api route, including the machine-authenticated ones.
+departmentsRouter.use("/departments", requireAuth);
 
-departmentsRouter.get("/departments", async (_req, res) => {
+departmentsRouter.get("/departments", async (req, res) => {
   try {
     const departments = await prisma.department.findMany({
+      where: { companyId: req.auth!.company.id },
       orderBy: { sortOrder: "asc" },
       include: { _count: { select: { agents: true } } },
     });
@@ -30,8 +33,8 @@ departmentsRouter.get("/departments", async (_req, res) => {
 
 departmentsRouter.get("/departments/:id/agents", async (req, res) => {
   try {
-    const department = await prisma.department.findUnique({
-      where: { id: req.params.id },
+    const department = await prisma.department.findFirst({
+      where: { id: req.params.id, companyId: req.auth!.company.id },
       include: { agents: { orderBy: { sortOrder: "asc" } } },
     });
     if (!department) {

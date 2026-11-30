@@ -25,7 +25,7 @@ authRouter.post("/auth/login", async (req, res) => {
     const { token } = await createSession(user.id);
     res.json({
       token,
-      user: { id: user.id, email: user.email, name: user.name },
+      user: { id: user.id, email: user.email, name: user.name, role: user.role },
       company: { id: user.company.id, name: user.company.name },
     });
   } catch (err) {
@@ -49,7 +49,7 @@ authRouter.post("/auth/logout", requireAuth, async (req, res) => {
 authRouter.get("/auth/me", requireAuth, (req, res) => {
   const { user, company } = req.auth!;
   res.json({
-    user: { id: user.id, email: user.email, name: user.name },
+    user: { id: user.id, email: user.email, name: user.name, role: user.role },
     company: { id: company.id, name: company.name },
   });
 });
