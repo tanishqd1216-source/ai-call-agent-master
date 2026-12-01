@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getCall } from "@/lib/api";
+import { requireSession } from "@/lib/auth";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatDateTime, formatDuration, formatSeconds } from "@/lib/format";
 
@@ -9,8 +10,9 @@ export default async function CallDetailPage({
 }: {
   params: Promise<{ callId: string }>;
 }) {
+  const { token } = await requireSession();
   const { callId } = await params;
-  const call = await getCall(callId);
+  const call = await getCall(token, callId);
 
   if (!call) {
     notFound();

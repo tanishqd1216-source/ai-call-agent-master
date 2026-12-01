@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { API_KEY_SCOPES, DEFAULT_API_KEY_SCOPES } from "./apiKeys.js";
 
 // Payload fields that map directly onto Call scalar columns. Sent by
 // call_started/phase_change/call_ended events from event_reporter.py as
@@ -82,3 +83,14 @@ export const updateIntegrationSchema = z.object({
 });
 
 export type UpdateIntegrationInput = z.infer<typeof updateIntegrationSchema>;
+
+export const createApiKeySchema = z.object({
+  name: z.string().min(1).max(100),
+  scopes: z
+    .array(z.enum(API_KEY_SCOPES))
+    .min(1)
+    .optional()
+    .default(DEFAULT_API_KEY_SCOPES),
+});
+
+export type CreateApiKeyInput = z.infer<typeof createApiKeySchema>;

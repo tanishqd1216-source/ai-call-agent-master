@@ -6,18 +6,20 @@ import {
   callFieldsSchema,
   turnPayloadSchema,
 } from "../lib/schemas.js";
+import { requireApiKey } from "../middleware/requireApiKey.js";
 
 export const eventsRouter = Router();
 
-async function ensureCall(callId: string, direction: string) {
+async function ensureCall(callId: string, direction: string, companyId: string) {
   return prisma.call.upsert({
     where: { callId },
     update: {},
-    create: { callId, direction },
+    create: { callId, direction, companyId },
   });
 }
 
-eventsRouter.post("/events", async (req, res) => {
+eventsRouter.post("/events", requireApiKey("events:write"), async (req, res) => {
+  const companyId = req.machine!.companyId;
   const parsed = eventIngestionSchema.safeParse(req.body);
   if (!parsed.success) {
     logger.warn({ issues: parsed.error.issues }, "rejected malformed call event");
@@ -28,7 +30,13 @@ eventsRouter.post("/events", async (req, res) => {
   const at = timestamp ? new Date(timestamp) : new Date();
 
   try {
-    await ensureCall(callId, direction);
+    const call = await ensureCall(callId, direction, companyId);
+    // callId is globally unique, so a key from one company must not be able
+    // to append to (or overwrite fields on) another company's call.
+    if (call.companyId !== companyId) {
+      logger.warn({ callId, companyId }, "rejected event for a call owned by another company");
+      return res.status(409).json({ error: "callId is not available" });
+    }
 
     switch (eventType) {
       case "call_started": {

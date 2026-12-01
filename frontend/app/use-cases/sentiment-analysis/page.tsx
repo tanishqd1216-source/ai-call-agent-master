@@ -1,7 +1,6 @@
 import {
   BarChart3,
   ClipboardList,
-  Filter,
   HelpCircle,
   Layers,
   PieChart,

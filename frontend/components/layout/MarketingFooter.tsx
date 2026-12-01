@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Zap } from "lucide-react";
+import { IllustrativeNote } from "@/components/marketing/IllustrativeNote";
 import { MARKETING_MENUS, type MarketingMenu } from "@/lib/marketing-nav-data";
 
 // Reuses the same MARKETING_MENUS the header dropdown reads from, so the
@@ -98,6 +99,8 @@ export function MarketingFooter() {
             ))}
           </div>
         </div>
+
+        <IllustrativeNote className="mt-6 max-w-3xl" />
       </div>
     </footer>
   );

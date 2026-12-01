@@ -16,6 +16,8 @@ datasource db {
 model Call {
   id         String    @id @default(cuid())
   callId     String    @unique
+  company    Company   @relation(fields: [companyId], references: [id])
+  companyId  String
   direction  String
   status     String    @default("in_progress")
   phase      String?
@@ -34,6 +36,7 @@ model Call {
   turns  CallTurn[]
   events CallEvent[]
 
+  @@index([companyId, startedAt])
   @@index([direction])
   @@index([category])
   @@index([startedAt])
@@ -79,8 +82,21 @@ model Company {
 
   users        User[]
   integrations Integration[]
+  calls        Call[]
+  departments  Department[]
+  agents       Agent[]
+  apiKeys      ApiKey[]
+  agentDefinitionVersions AgentDefinitionVersion[]
 
   @@index([name])
+}
+
+// admin: manages integrations and API keys. operator: uses the product
+// (launch agents, read calls). viewer: read-only.
+enum Role {
+  admin
+  operator
+  viewer
 }
 
 model User {
@@ -88,6 +104,7 @@ model User {
   email        String   @unique
   passwordHash String
   name         String?
+  role         Role     @default(operator)
   company      Company  @relation(fields: [companyId], references: [id])
   companyId    String
   createdAt    DateTime @default(now())
@@ -112,8 +129,10 @@ model Session {
 
 model Department {
   id          String   @id @default(cuid())
+  company     Company  @relation(fields: [companyId], references: [id])
+  companyId   String
   name        String
-  slug        String   @unique
+  slug        String
   description String?
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
@@ -121,7 +140,8 @@ model Department {
 
   agents Agent[]
 
-  @@index([sortOrder])
+  @@unique([companyId, slug])
+  @@index([companyId, sortOrder])
 }
 
 model Agent {
@@ -130,13 +150,48 @@ model Agent {
   description  String?
   launchUrl    String?
   sortOrder    Int        @default(0)
+  // Stable identifier the voice agent runtime loads this agent's definition
+  // by, e.g. "vetic_outbound". Null while the agent is only a name.
+  key          String?
+  // The AgentDefinitionVersion.version that calls run. Null until one is
+  // published; the runtime then uses the definition built into its own code.
+  activeDefinitionVersion Int?
   department   Department @relation(fields: [departmentId], references: [id])
   departmentId String
+  company      Company    @relation(fields: [companyId], references: [id])
+  companyId    String
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
+  definitionVersions AgentDefinitionVersion[]
+
+  @@unique([companyId, key])
   @@index([departmentId])
+  @@index([companyId])
   @@index([sortOrder])
+}
+
+// --- What makes an agent behave the way it does (prompt, greeting, tools,
+// voice, turn-taking), as the JSON document the voice agent runtime reads
+// (livekit_agent/agent_definition.py). Versions are append-only, so a prompt
+// change can be rolled back by pointing Agent.activeDefinitionVersion at an
+// earlier one. ---
+
+model AgentDefinitionVersion {
+  id          String   @id @default(cuid())
+  agent       Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId     String
+  company     Company  @relation(fields: [companyId], references: [id])
+  companyId   String
+  version     Int
+  definition  Json
+  contentHash String // sha256 of the canonical JSON; see src/lib/agentDefinitions.ts
+  note        String?
+  createdBy   String? // "user:<id>" or "apikey:<id>"
+  createdAt   DateTime @default(now())
+
+  @@unique([agentId, version])
+  @@index([companyId])
 }
 
 // --- CRM / MCP connections. "kind" is a UI label only — both crm and mcp
@@ -157,6 +212,25 @@ model Integration {
   enabled      Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  @@index([companyId])
+}
+
+// --- Machine credentials for the voice agent process. The plaintext key is
+// shown once at creation; only its SHA-256 is stored. A key belongs to one
+// company, so anything authenticated with it is tenant-scoped by construction. ---
+
+model ApiKey {
+  id         String    @id @default(cuid())
+  company    Company   @relation(fields: [companyId], references: [id])
+  companyId  String
+  name       String
+  prefix     String // first characters of the key, for display only
+  keyHash    String    @unique
+  scopes     String[] // see API_KEY_SCOPES in src/lib/apiKeys.ts
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
 
   @@index([companyId])
 }

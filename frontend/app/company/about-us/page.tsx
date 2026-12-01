@@ -87,7 +87,7 @@ export default function AboutUsPage() {
           </h1>
           <p className="mt-5 text-lg text-muted-foreground leading-relaxed">
             Meridian builds AI agents that talk, listen, and act like they actually understand the person on the
-            other end — not because it's a nice idea, but because anything less doesn't hold up at scale.
+            other end — not because it&apos;s a nice idea, but because anything less doesn&apos;t hold up at scale.
           </p>
         </div>
       </motion.section>
@@ -105,7 +105,7 @@ export default function AboutUsPage() {
           <p className="mt-4 text-muted-foreground leading-relaxed">
             So we built something different — an agent that actually carries a conversation, remembers what was
             said, and can take real action instead of just talking about it. Today, Meridian handles conversations
-            for teams who used to choose between speed and quality. We think they shouldn't have to.
+            for teams who used to choose between speed and quality. We think they shouldn&apos;t have to.
           </p>
         </div>
       </RevealSection>

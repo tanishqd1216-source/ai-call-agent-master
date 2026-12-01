@@ -1,0 +1,32 @@
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+
+// events:write       report call events
+// integrations:read  load the company's CRM/MCP connections
+// agents:read        load the company's published agent definitions
+// agents:write       publish a new version of an agent definition
+export const API_KEY_SCOPES = ["events:write", "integrations:read", "agents:read", "agents:write"] as const;
+// What a key gets when none are asked for: everything a running voice agent
+// needs. Publishing definitions is opt-in.
+export const DEFAULT_API_KEY_SCOPES: ApiKeyScope[] = ["events:write", "integrations:read", "agents:read"];
+export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
+
+const KEY_PREFIX = "mrd_";
+const DISPLAY_PREFIX_LENGTH = 12;
+
+export function hashApiKey(key: string): string {
+  return createHash("sha256").update(key, "utf8").digest("hex");
+}
+
+// The plaintext key is returned to the caller exactly once and never stored.
+export function generateApiKey(): { key: string; prefix: string; keyHash: string } {
+  const key = KEY_PREFIX + randomBytes(32).toString("base64url");
+  return { key, prefix: key.slice(0, DISPLAY_PREFIX_LENGTH), keyHash: hashApiKey(key) };
+}
+
+// Constant-time string comparison. Both sides are hashed first so the
+// comparison length never depends on the secret.
+export function safeEqual(a: string, b: string): boolean {
+  const ha = createHash("sha256").update(a, "utf8").digest();
+  const hb = createHash("sha256").update(b, "utf8").digest();
+  return timingSafeEqual(ha, hb);
+}

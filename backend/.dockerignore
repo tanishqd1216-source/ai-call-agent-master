@@ -1,0 +1,12 @@
+node_modules
+dist
+generated
+.env
+.env.*
+!.env.example
+*.log
+.windsurf
+.agents
+.claude
+Dockerfile
+.dockerignore

@@ -11,11 +11,13 @@ The persistence + observability layer for the [Vetic voice agent](https://github
 
 | Area | Routes / pages | Notes |
 |---|---|---|
-| **Call observability** | `/calls-history`, `/calls-history/:callId`; `POST /api/events`, `GET /api/calls*` | Real call history ingested from the LiveKit agent's own event reporting — per-turn latency breakdown (EOU/STT/LLM-TTFT/TTS-TTFB), token counts, business fields (owner/pet/service/clinic/city). |
-| **ERP department/agent picker** | `/erp`, `/erp/departments/:id/agents/:id/launch`; `GET /api/departments*` | Launches the agent's own webcall console (`webcall_server.py`) inside an iframe rather than reimplementing call placement. |
-| **CRM / MCP integrations** | `GET/POST/PATCH/DELETE /api/integrations`, `GET /api/internal/integrations` | AES-256-GCM-encrypted connection config, consumed by the LiveKit agent at call time via the internal service-to-service route. Backend-complete; no frontend page currently links to it. |
-| **Auth** | `/` (login), `POST /api/auth/*` | Real bcrypt + opaque-session auth (not a stub), gating `/erp` and `/calls-history`. Single-tenant in practice — the schema supports multiple companies, but nothing exposes provisioning one; `prisma/seed.ts` creates exactly one demo tenant. |
-| **Marketing site** | `/capabilities/*`, `/industries/*`, `/use-cases/*`, `/developers/*`, `/book-demo`, etc. | Public, unauthenticated. Some pages show hardcoded stats (e.g. "92%+ First-Contact Resolution") that are not computed from real data — a known, open issue, not yet reconciled. |
+| **Call observability** | `/calls-history`, `/calls-history/:callId`; `POST /api/events`, `GET /api/calls*` | Real call history ingested from the LiveKit agent's own event reporting — per-turn latency breakdown (EOU/STT/LLM-TTFT/TTS-TTFB), token counts, business fields (owner/pet/service/clinic/city). Ingestion needs a company API key; reads need a session and only return that company's calls. |
+| **ERP department/agent picker** | `/erp`, `/erp/departments/:id/agents/:id/launch`; `GET /api/departments*` | Launches the agent's own webcall console (`webcall_server.py`) inside an iframe rather than reimplementing call placement. Departments and agents belong to a company. |
+| **CRM / MCP integrations** | `/erp/integrations`; `GET/POST/PATCH/DELETE /api/integrations`, `GET /api/agent/integrations` | AES-256-GCM-encrypted connection config, loaded by the LiveKit agent at call start (`integrations_loader.py` in the agent repo). Admins manage connections on the Integrations page. |
+| **Agent API keys** | `/erp/integrations`; `GET/POST/DELETE /api/api-keys` | Per-company machine credentials for the voice agent, sent as `X-Api-Key`. Scopes: `events:write`, `integrations:read`, `agents:read` (the default three) and `agents:write` (opt-in, for publishing definitions). The plaintext is shown once at creation; only a SHA-256 is stored. Revoking takes effect immediately. |
+| **Agent Studio (agent definitions)** | `/erp/agents`, `/erp/agents/:id`; `GET/PUT /api/agent/definitions/:key` (API key), `GET/POST /api/agents/:id/definition`, `POST /api/agents/:id/definition/activate`, `PATCH /api/agents/:id` (session) | The versioned JSON document the voice agent runs a call from: prompts, greeting, tools, voice, turn-taking (`agent_definition.py` in the agent repo). Versions are append-only; publishing makes the new one active and activating an earlier one is the rollback. Only admins publish or roll back. An agent is addressed by its `key` (`vetic_inbound`, `vetic_outbound`), unique per company. Nothing is published until `tools/sync_agent_definitions.py` in the agent repo is run or the API is called, and until then the agent runs the definition built into its own code. The Studio page lists every agent, shows the live definition as a form (prompt, spoken lines, tools, voice, turn-taking), lets an admin publish an edit as a new version, and rolls back from the version history. The form's field list mirrors the agent repo's format in `frontend/lib/agent-definition.ts`; a field added there must be added here too. |
+| **Auth** | `/` (login), `POST /api/auth/*` | Real bcrypt + opaque-session auth (not a stub). Users have a role: `admin` (manages integrations and API keys), `operator`, `viewer`. The schema is multi-tenant and every query is company-scoped, but nothing exposes provisioning a company or user yet; `prisma/seed.ts` creates one demo tenant with one admin. |
+| **Marketing site** | `/capabilities/*`, `/industries/*`, `/use-cases/*`, `/developers/*`, `/book-demo`, etc. | Public, unauthenticated. Shows hardcoded stats and sample testimonials that are not computed from real data. Every page carries a visible note saying they are illustrative (`components/marketing/IllustrativeNote.tsx`); replace them with computed figures before dropping the note. |
 
 ## Eval tracking has moved
 
@@ -40,10 +42,69 @@ npm install
 npm run dev              # next dev, default port 3000
 ```
 
-`backend/prisma/seed.ts` provisions one demo company/user (`operator@vetic.in`) idempotently — run `npx prisma db seed` after your first migration if you need a login to test with.
+`backend/prisma/seed.ts` provisions one demo company, one admin user (`operator@vetic.in`) and, the first time it runs, one agent API key that it prints once — run `npx prisma db seed` after your first migration. Put that key in the agent repo's `livekit_agent/.env` as `MERIDIAN_API_KEY`; without a key the agent's call events are rejected with 401.
+
+## Deployment
+
+The frontend is hosted on Vercel at https://frontend-indol-two-80.vercel.app (project root: `frontend/`). It replaces the ngrok tunnel to a developer machine that was used before.
+
+Vercel only runs the Next.js app. It renders pages on the server and calls the backend from there, so these must be set in the Vercel project's environment variables, and each must be a public HTTPS URL:
+
+| Variable | Value |
+|---|---|
+| `API_BASE_URL` | The deployed backend. Without it every login fails, because the default is `localhost:4000`. |
+| `WEBCALL_URL` | The deployed `webcall_server.py`. Without it the agent Launch pages load an empty console. Read at build time, so redeploy after changing it. |
+| `WEBCALL_SHARED_SECRET` | The same value the webcall server is started with. Required once the console is reachable over a network. |
+| `NEXT_PUBLIC_SITE_URL` | `https://frontend-indol-two-80.vercel.app` |
+
+The backend and the voice agent are not on Vercel and need their own host. On the backend, add the Vercel URL to `ALLOWED_ORIGINS`.
+
+### Running everything in containers
+
+`docker-compose.yml` starts the whole product: Postgres, the backend, the frontend and, optionally, the calling console and both voice-agent workers.
+
+```bash
+cp .env.docker.example .env      # then fill in the three required values
+docker compose up --build -d     # database, backend, frontend
+docker compose run --rm backend npm run db:seed:prod   # first run only: demo company, login and an agent API key
+```
+
+Open http://localhost:3000 and sign in with the login the seed prints.
+
+To add the calling console and the agents, check out [vetic-call-analysis](https://github.com/tanishqd1216-source/vetic-call-analysis) next to this repository, put the LiveKit, Sarvam and OpenAI credentials and the seed's `MERIDIAN_API_KEY` in `.env`, then:
+
+```bash
+docker compose --profile agent up --build -d
+```
+
+| Service | Image | Notes |
+|---|---|---|
+| `db` | `postgres:16` | Data in the `db-data` volume. Swap for a managed Postgres by changing `DATABASE_URL`. |
+| `backend` | `backend/Dockerfile` | Applies pending migrations on start (`RUN_MIGRATIONS=false` to skip). Health check on `/health`. |
+| `frontend` | `frontend/Dockerfile` | Only needed when not using Vercel. `WEBCALL_URL` is a build argument because Next.js bakes the console proxy target into the build. |
+| `webcall` | agent repo's `livekit_agent/Dockerfile` | The calling console. Not published on a host port; see below. |
+| `agent-inbound`, `agent-outbound` | same image | Long-running LiveKit workers. They must stay up to take calls. |
+
+**How the console is protected.** `webcall_server.py` can place calls and change agent settings and has no login of its own. The frontend's `proxy.ts` checks the user's session with the backend on every console request (`/webcall`, `/inbound`, `/outbound`, `/token`, `/recording`, `/live`, `/api/*`) and only then forwards it, adding the `WEBCALL_SHARED_SECRET` header that the console requires. So the console answers only to a logged-in dashboard user, whether it runs in compose or behind Vercel. A confirmed session is cached for 30 seconds, so a logout can take that long to cut off the console.
+
+**Before exposing this to the internet:** put the frontend behind HTTPS (the session cookie is marked `Secure` in production, so login does not work over plain HTTP except on `localhost`), do not publish the backend port unless the agents run elsewhere, and change the seeded password.
+
+
+```bash
+cd backend
+npm test                 # unit tests only
+TEST_DATABASE_URL="postgresql://..." npm test   # plus the API integration suite
+```
+
+The integration suite (`src/__tests__/api.integration.test.ts`) runs the real Express app against a real Postgres and covers authentication, role checks and tenant isolation (company A cannot read or write company B's calls, departments, integrations or keys). It needs an empty database with migrations applied (`DATABASE_URL=$TEST_DATABASE_URL npx prisma migrate deploy`) and only ever uses `TEST_DATABASE_URL`, never `DATABASE_URL`. CI (`.github/workflows/ci.yml`) runs typecheck, both test suites and both builds on every push.
+
+## Upgrading an existing database
+
+Migration `20261130200000_tenant_scoping_roles_api_keys` adds a required `companyId` to `Call`, `Department` and `Agent`, and a `role` to `User`. Existing rows are assigned to the oldest company and existing users become `admin`, since everything before it was single-tenant. After deploying it, create an agent API key and set `MERIDIAN_API_KEY` on the agent, or its events will be rejected.
 
 ## Known open issues
 
-- Marketing pages' hardcoded conversion stats aren't derived from real `Call`/eval data.
-- `POST /api/events` and `GET /api/calls*` have no auth — anyone who can reach the backend can post call events or read call history.
-- CRM/MCP integration management is backend-complete but has no linked frontend page yet.
+- Marketing figures and testimonials are illustrative, not derived from real `Call` data (labelled as such on the site).
+- No UI or API to create a company or invite users; tenants are provisioned through the seed script or the database.
+- `callId` is unique across all companies. A second company reusing another's `callId` gets a 409 rather than its own row.
+- No rate limiting on `POST /api/auth/login` or `POST /api/events`.

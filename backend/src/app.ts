@@ -1,3 +1,4 @@
+import type {} from "./types/express.js";
 import express from "express";
 import cors from "cors";
 import { logger } from "./lib/logger.js";
@@ -6,6 +7,8 @@ import { callsRouter } from "./routes/calls.js";
 import { authRouter } from "./routes/auth.js";
 import { departmentsRouter } from "./routes/departments.js";
 import { integrationsRouter } from "./routes/integrations.js";
+import { apiKeysRouter } from "./routes/apiKeys.js";
+import { agentDefinitionsRouter } from "./routes/agentDefinitions.js";
 
 const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? "")
   .split(",")
@@ -35,6 +38,8 @@ export function createApp() {
   app.use("/api", authRouter);
   app.use("/api", departmentsRouter);
   app.use("/api", integrationsRouter);
+  app.use("/api", apiKeysRouter);
+  app.use("/api", agentDefinitionsRouter);
 
   app.use(
     (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
@@ -45,3 +50,6 @@ export function createApp() {
 
   return app;
 }
+
+// Vercel uses this file as the function entry point and needs a default export.
+export default createApp();

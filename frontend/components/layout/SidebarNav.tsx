@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Building2, ChevronDown, ChevronRight, PhoneCall } from "lucide-react";
+import { Building2, ChevronDown, ChevronRight, PhoneCall, Plug, SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { DepartmentDetail } from "@/lib/erp-api";
 
@@ -19,6 +19,8 @@ export function SidebarNav({ departments }: { departments: DepartmentDetail[] })
   const [expandedDept, setExpandedDept] = useState<string | null>(activeDepartmentId);
 
   const callHistoryActive = pathname === "/calls-history" || pathname.startsWith("/calls-history/");
+  const integrationsActive = pathname === "/erp/integrations";
+  const studioActive = pathname === "/erp/agents" || pathname.startsWith("/erp/agents/");
 
   return (
     <nav className="flex flex-col gap-1">
@@ -127,6 +129,30 @@ export function SidebarNav({ departments }: { departments: DepartmentDetail[] })
       >
         <PhoneCall className="h-4 w-4" />
         Call Summary
+      </Link>
+      <Link
+        href="/erp/agents"
+        className={cn(
+          "flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+          studioActive
+            ? "bg-sidebar-accent text-sidebar-foreground"
+            : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+        )}
+      >
+        <SlidersHorizontal className="h-4 w-4" />
+        Agent Studio
+      </Link>
+      <Link
+        href="/erp/integrations"
+        className={cn(
+          "flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+          integrationsActive
+            ? "bg-sidebar-accent text-sidebar-foreground"
+            : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+        )}
+      >
+        <Plug className="h-4 w-4" />
+        Integrations
       </Link>
     </nav>
   );

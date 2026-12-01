@@ -52,6 +52,8 @@ export function MarketingNav({ align = "start" }: { align?: "start" | "center" }
   const dropdownRef = useRef<HTMLDivElement>(null);
   const [mounted, setMounted] = useState(false);
 
+  // Deliberate one-time flag so the portal only renders after hydration.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setMounted(true), []);
 
   useEffect(() => {
