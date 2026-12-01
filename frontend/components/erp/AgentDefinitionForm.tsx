@@ -11,6 +11,8 @@ import {
   type StudioField,
   type StudioValues,
 } from "@/lib/agent-definition";
+import type { SimulationOverview, SimulationRunSummary } from "@/lib/erp-api";
+import { SimulationPanel } from "@/components/erp/SimulationPanel";
 import {
   loadVersionValuesAction,
   publishDefinitionAction,
@@ -135,6 +137,7 @@ export function AgentDefinitionForm({
   versions,
   canEdit,
   basedOn,
+  simulation = null,
 }: {
   agentId: string;
   // What fills the form.
@@ -144,6 +147,9 @@ export function AgentDefinitionForm({
   versions: StudioVersion[];
   canEdit: boolean;
   basedOn: { kind: "active"; version: number } | { kind: "older"; version: number } | { kind: "template" };
+  // Present when this agent has a test suite: recent test runs, and the hash
+  // of the live version so runs of it can be recognised.
+  simulation?: { overview: SimulationOverview; liveHash: string | null } | null;
 }) {
   const [state, formAction, isPending] = useActionState<PublishState, FormData>(
     publishDefinitionAction,
@@ -247,19 +253,15 @@ export function AgentDefinitionForm({
     set("tools", on ? [...values.tools.filter((t) => t !== name), name].sort() : values.tools.filter((t) => t !== name));
   }
 
-  // The form data is built from state rather than read from the page, and
-  // submitted by hand: a form's own `action` would reset the fields when the
-  // server answers with a validation message.
-  function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  // The draft as form data, built from state rather than read from the page.
+  // Publishing and test calls both send exactly this.
+  function draftFormData(): FormData {
     const formData = new FormData();
     formData.set("agentId", agentId);
     formData.set(
       "threshold_other",
       JSON.stringify(definition.turn_taking.turn_detector_unlikely_threshold ?? {}),
     );
-    formData.set("note", note);
-    if (confirmed) formData.set("confirm", "on");
     for (const field of FIELDS) {
       const value = values[field];
       if (Array.isArray(value)) {
@@ -270,8 +272,24 @@ export function AgentDefinitionForm({
         formData.set(field, value);
       }
     }
+    return formData;
+  }
+
+  // Submitted by hand: a form's own `action` would reset the fields when the
+  // server answers with a validation message.
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formData = draftFormData();
+    formData.set("note", note);
+    if (confirmed) formData.set("confirm", "on");
     startTransition(() => formAction(formData));
   }
+
+  // Which draft the last finished test run belongs to, so the publish box can
+  // say whether what is about to go live was tested.
+  const draftFingerprint = useMemo(() => JSON.stringify(values), [values]);
+  const [tested, setTested] = useState<{ fingerprint: string; run: SimulationRunSummary } | null>(null);
+  const testedThisDraft = tested !== null && tested.fingerprint === draftFingerprint ? tested.run : null;
 
   const isTemplate = basedOn.kind === "template";
   const canPublish = canEdit && confirmed && !isPending && (changed.length > 0 || isTemplate);
@@ -600,6 +618,18 @@ export function AgentDefinitionForm({
         </Group>
       </fieldset>
 
+      {simulation && (
+        <SimulationPanel
+          canRun={canEdit}
+          overview={simulation.overview}
+          liveHash={simulation.liveHash}
+          liveVersion={liveVersion}
+          draftFingerprint={draftFingerprint}
+          buildFormData={draftFormData}
+          onTested={setTested}
+        />
+      )}
+
       {canEdit && (
         <section className="rounded-2xl border border-primary/40 bg-primary/5 p-6 flex flex-col gap-4">
           <div>
@@ -630,6 +660,18 @@ export function AgentDefinitionForm({
                 : "No changes yet."
               : `Changed: ${changed.map((field) => LABELS[field]).join(", ")}.`}
           </p>
+
+          {simulation && (changed.length > 0 || isTemplate) && (
+            <p className="text-sm">
+              {testedThisDraft === null
+                ? "This draft has not been through the test calls."
+                : testedThisDraft.status === "completed"
+                  ? `Test calls on this exact draft: ${testedThisDraft.passed} of ${
+                      testedThisDraft.totalCases ?? testedThisDraft.passed + testedThisDraft.failed + testedThisDraft.errored
+                    } passed${testedThisDraft.caseLimit !== null ? " (quick check only)" : ""}.`
+                  : "The test calls on this draft did not finish."}
+            </p>
+          )}
 
           <Field label="Note for this version" hint="Optional. Say what changed and why; it appears in the history.">
             <Input

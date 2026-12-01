@@ -4,10 +4,22 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 // integrations:read  load the company's CRM/MCP connections
 // agents:read        load the company's published agent definitions
 // agents:write       publish a new version of an agent definition
-export const API_KEY_SCOPES = ["events:write", "integrations:read", "agents:read", "agents:write"] as const;
-// What a key gets when none are asked for: everything a running voice agent
-// needs. Publishing definitions is opt-in.
-export const DEFAULT_API_KEY_SCOPES: ApiKeyScope[] = ["events:write", "integrations:read", "agents:read"];
+// simulations:run    claim queued test runs and report their results
+export const API_KEY_SCOPES = [
+  "events:write",
+  "integrations:read",
+  "agents:read",
+  "agents:write",
+  "simulations:run",
+] as const;
+// What a key gets when none are asked for: everything the voice agent and its
+// test runner need. Publishing definitions is opt-in.
+export const DEFAULT_API_KEY_SCOPES: ApiKeyScope[] = [
+  "events:write",
+  "integrations:read",
+  "agents:read",
+  "simulations:run",
+];
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 
 const KEY_PREFIX = "mrd_";

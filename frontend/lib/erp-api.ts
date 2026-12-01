@@ -180,7 +180,12 @@ export async function deleteIntegration(token: string, id: string): Promise<void
   }
 }
 
-export type ApiKeyScope = "events:write" | "integrations:read" | "agents:read" | "agents:write";
+export type ApiKeyScope =
+  | "events:write"
+  | "integrations:read"
+  | "agents:read"
+  | "agents:write"
+  | "simulations:run";
 
 export type ApiKey = {
   id: string;
@@ -340,4 +345,93 @@ export async function setAgentKey(token: string, agentId: string, key: string): 
     cache: "no-store",
   });
   if (!res.ok) throw await rejection(res, `Failed to set the key (${res.status})`);
+}
+
+// ── Test calls (simulation runs) ──────────────────────────────────────────────
+
+export type SimulationStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
+
+export type SimulationRunSummary = {
+  id: string;
+  agentId: string;
+  status: SimulationStatus;
+  contentHash: string;
+  caseLimit: number | null;
+  totalCases: number | null;
+  passed: number;
+  failed: number;
+  errored: number;
+  error: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+};
+
+export type SimulationCaseResult = {
+  caseId: string;
+  caseType: string | null;
+  verdict: "PASS" | "FAIL" | "ERROR";
+  violatedRules: string[];
+  // The judge's per-rule results as JSON text, or an error message.
+  reasoning: string | null;
+  transcript: string;
+  turnCount: number | null;
+  latencyMs: number | null;
+};
+
+export type SimulationRunDetail = SimulationRunSummary & {
+  runnerOnline: boolean;
+  cases: SimulationCaseResult[];
+};
+
+export type SimulationOverview = {
+  runner: { lastSeenAt: string | null; online: boolean };
+  runs: SimulationRunSummary[];
+};
+
+export async function listSimulations(token: string, agentId: string): Promise<SimulationOverview> {
+  const res = await fetch(`${apiBaseUrl()}/api/agents/${encodeURIComponent(agentId)}/simulations`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!res.ok) throw new ApiError(res.status, `Failed to load test runs (${res.status})`);
+  return res.json();
+}
+
+export async function startSimulation(
+  token: string,
+  agentId: string,
+  definition: AgentDefinition,
+  caseLimit: number | null,
+): Promise<SimulationRunSummary> {
+  const res = await fetch(`${apiBaseUrl()}/api/agents/${encodeURIComponent(agentId)}/simulations`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ definition, ...(caseLimit ? { caseLimit } : {}) }),
+    cache: "no-store",
+  });
+  if (!res.ok) throw await rejection(res, `Failed to start test calls (${res.status})`);
+  return res.json();
+}
+
+export async function getSimulation(token: string, runId: string): Promise<SimulationRunDetail | null> {
+  const res = await fetch(`${apiBaseUrl()}/api/simulations/${encodeURIComponent(runId)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new ApiError(res.status, `Failed to load the test run (${res.status})`);
+  return res.json();
+}
+
+export async function cancelSimulation(token: string, runId: string): Promise<void> {
+  const res = await fetch(`${apiBaseUrl()}/api/simulations/${encodeURIComponent(runId)}/cancel`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  // 409 means it already finished, which is fine for someone pressing Stop.
+  if (!res.ok && res.status !== 409) {
+    throw new ApiError(res.status, `Failed to stop the test run (${res.status})`);
+  }
 }
