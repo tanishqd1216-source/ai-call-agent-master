@@ -201,6 +201,33 @@ describe.skipIf(!hasTestDb)("transcripts, call reviews and insights (integration
       await reviewer(callId, reviewerKey, goodReview);
     });
 
+    it("takes the call's category from the review when the reviewer gives one", async () => {
+      // The agent reported nothing on the first call and its own category on the second.
+      const uncategorised = await finishedCall(a);
+      const agentCategorised = await finishedCall(a, 60_000, "Reported by the agent");
+      const third = await finishedCall(a, 60_000, "Reported by the agent");
+      for (let i = 0; i < 3; i++) {
+        expect((await reviewer("claim", reviewerKey)).status).toBe(200);
+      }
+
+      expect((await reviewer(uncategorised, reviewerKey, { ...goodReview, category: "  " })).status).toBe(400);
+      expect((await reviewer(uncategorised, reviewerKey, { ...goodReview, category: "Grooming Related Issue" })).status).toBe(200);
+      expect((await reviewer(agentCategorised, reviewerKey, { ...goodReview, category: "Grooming Related Issue" })).status).toBe(200);
+      // A review that names no category leaves the call's own alone.
+      expect((await reviewer(third, reviewerKey, goodReview)).status).toBe(200);
+      // A failed review cannot set one.
+      const failing = await finishedCall(a);
+      expect(((await (await reviewer("claim", reviewerKey)).json()) as any).callId).toBe(failing);
+      await reviewer(failing, reviewerKey, { status: "failed", error: "model timed out", category: "Grooming Related Issue" });
+
+      const category = async (callId: string) =>
+        ((await (await get(`/api/calls/${callId}`, a.viewer)).json()) as any).category;
+      expect(await category(uncategorised)).toBe("Grooming Related Issue");
+      expect(await category(agentCategorised)).toBe("Grooming Related Issue");
+      expect(await category(third)).toBe("Reported by the agent");
+      expect(await category(failing)).toBeNull();
+    });
+
     it("skips calls with no transcript", async () => {
       const callId = `call-${uid()}`;
       await postEvent(baseUrl, a.apiKey, { callId, direction: "inbound", eventType: "call_started", payload: {} });

@@ -11,7 +11,8 @@ export const reviewsRouter = Router();
 // The call reviewer in the voice agent repository (tools/call_reviewer.py)
 // asks for finished calls that have not been reviewed, grades each transcript
 // and reports a summary, the caller's sentiment, whether the issue was
-// resolved, and the business rules that applied.
+// resolved, the business rules that applied and, for an inbound call, the
+// category of what the caller rang about.
 
 // Transcript lines are sent fire-and-forget during the call and can land a
 // little after call_ended, so a call is only handed out once it has been
@@ -38,6 +39,9 @@ const reviewResultSchema = z.discriminatedUnion("status", [
     sentiment: z.enum(["positive", "neutral", "negative"]),
     resolved: z.enum(["yes", "no", "unclear"]),
     ruleResults: z.array(ruleResultSchema).max(100),
+    // What the caller rang about, when the reviewer worked it out from the
+    // transcript. It becomes the call's category.
+    category: z.string().trim().min(1).max(100).optional(),
     model: z.string().max(100).optional(),
   }),
   z.object({
@@ -171,7 +175,15 @@ reviewsRouter.post("/agent/reviews/:callId", async (req, res) => {
             reviewedAt: new Date(),
           }
         : { status: "failed", error: result.error, model: result.model ?? null };
-    await prisma.callReview.update({ where: { id: review.id }, data });
+    // The agent rarely reports a category during the call, and never has on a
+    // real inbound call, so the reviewer categorises inbound calls from what
+    // the caller said. Its answer replaces whatever the call had; a review
+    // without one leaves the call's category alone.
+    const category = result.status === "done" ? result.category : undefined;
+    await prisma.$transaction([
+      prisma.callReview.update({ where: { id: review.id }, data }),
+      ...(category ? [prisma.call.update({ where: { callId: review.callId }, data: { category } })] : []),
+    ]);
     res.json({ ok: true });
   } catch (err) {
     logger.error({ err }, "failed to record a call review");

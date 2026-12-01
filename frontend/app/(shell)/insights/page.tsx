@@ -207,7 +207,7 @@ export default async function InsightsPage({
             )}
           </Panel>
 
-          <Panel title="What callers called about" description="The issue category the agent recorded, for calls that have one.">
+          <Panel title="What callers called about" description="The category of each call's issue, for calls that have one. An inbound call gets its category from what the caller said, when the call is reviewed.">
             {calls.categories.length === 0 ? (
               <Empty>No call in this range has a recorded category.</Empty>
             ) : (
