@@ -4,8 +4,11 @@ import { logger } from "../lib/logger.js";
 import {
   eventIngestionSchema,
   callFieldsSchema,
+  transcriptPayloadSchema,
   turnPayloadSchema,
 } from "../lib/schemas.js";
+import { maskPhoneNumbers } from "../lib/redact.js";
+import { maskSplitNumbersInCall } from "../lib/transcripts.js";
 import { requireApiKey } from "../middleware/requireApiKey.js";
 
 export const eventsRouter = Router();
@@ -71,9 +74,30 @@ eventsRouter.post("/events", requireApiKey("events:write"), async (req, res) => 
           where: { callId },
           data: { ...fields, status: "ended", endedAt: at },
         });
+        await maskSplitNumbersInCall(callId);
         await prisma.callEvent.create({
           data: { callId, eventType, payload: JSON.stringify(payload) },
         });
+        break;
+      }
+      case "transcript": {
+        // Stored as lines, not as a CallEvent, with phone numbers masked
+        // before the line is written. A number the transcriber split across
+        // two lines is masked as soon as the second line arrives.
+        const line = transcriptPayloadSchema.safeParse(payload);
+        if (!line.success) {
+          return res.status(400).json({ error: "invalid transcript line", issues: line.error.issues });
+        }
+        const data = {
+          role: line.data.role === "user" ? "caller" : "agent",
+          text: maskPhoneNumbers(line.data.text),
+        };
+        await prisma.callTranscriptLine.upsert({
+          where: { callId_seq: { callId, seq: line.data.seq } },
+          update: data,
+          create: { callId, seq: line.data.seq, ...data },
+        });
+        await maskSplitNumbersInCall(callId);
         break;
       }
       case "error": {

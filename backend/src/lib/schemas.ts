@@ -38,6 +38,7 @@ export const eventIngestionSchema = z.object({
     "phase_change",
     "call_ended",
     "error",
+    "transcript",
   ]),
   timestamp: z.string().datetime().optional(),
   payload: z.record(z.string(), z.unknown()).optional().default({}),
@@ -94,3 +95,11 @@ export const createApiKeySchema = z.object({
 });
 
 export type CreateApiKeyInput = z.infer<typeof createApiKeySchema>;
+
+// One spoken line, sent by the agent as it happens. `seq` orders the lines
+// within a call; resending the same seq replaces the line.
+export const transcriptPayloadSchema = z.object({
+  seq: z.number().int().min(0).max(100_000),
+  role: z.enum(["user", "assistant"]),
+  text: z.string().min(1).max(10_000),
+});

@@ -33,8 +33,10 @@ model Call {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  turns  CallTurn[]
-  events CallEvent[]
+  turns      CallTurn[]
+  events     CallEvent[]
+  transcript CallTranscriptLine[]
+  review     CallReview?
 
   @@index([companyId, startedAt])
   @@index([direction])
@@ -89,6 +91,8 @@ model Company {
   agentDefinitionVersions AgentDefinitionVersion[]
   simulationRuns          SimulationRun[]
   simulationRunner        SimulationRunner?
+  callReviews             CallReview[]
+  callReviewer            CallReviewer?
 
   @@index([name])
 }
@@ -291,6 +295,56 @@ model SimulationCase {
 // When a test runner last asked this company for work, so the Studio can say
 // whether a queued run is going to be picked up.
 model SimulationRunner {
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companyId  String   @id
+  lastSeenAt DateTime
+}
+
+// --- What was said on a call, one row per spoken line, as the voice agent
+// reports it. Phone numbers are masked before a line is stored
+// (src/lib/redact.ts). ---
+
+model CallTranscriptLine {
+  id        String   @id @default(cuid())
+  call      Call     @relation(fields: [callId], references: [callId], onDelete: Cascade)
+  callId    String
+  seq       Int // order within the call, as numbered by the agent
+  role      String // "caller" | "agent"
+  text      String
+  createdAt DateTime @default(now())
+
+  @@unique([callId, seq])
+}
+
+// --- An automatic review of a finished call: a summary, the caller's
+// sentiment, whether the issue was resolved, and the business rules graded
+// against the transcript. Written by the call reviewer in the voice agent
+// repository (tools/call_reviewer.py). ---
+
+model CallReview {
+  id           String    @id @default(cuid())
+  call         Call      @relation(fields: [callId], references: [callId], onDelete: Cascade)
+  callId       String    @unique
+  company      Company   @relation(fields: [companyId], references: [id])
+  companyId    String
+  status       String // running | done | failed
+  attempts     Int       @default(1)
+  claimedAt    DateTime
+  summary      String?
+  sentiment    String? // positive | neutral | negative
+  resolved     String? // yes | no | unclear
+  rulesChecked Int       @default(0) // rules that applied to this call
+  rulesFailed  String[]  @default([])
+  ruleResults  Json? // [{ rule, result: PASS | FAIL | N/A, reason }]
+  model        String?
+  error        String?
+  reviewedAt   DateTime?
+
+  @@index([companyId, status])
+}
+
+// When a call reviewer last asked this company for work.
+model CallReviewer {
   company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   companyId  String   @id
   lastSeenAt DateTime

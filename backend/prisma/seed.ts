@@ -101,7 +101,14 @@ async function main() {
       data: {
         companyId: company.id,
         name: "Voice agent (seed)",
-        scopes: ["events:write", "integrations:read", "agents:read", "agents:write", "simulations:run"],
+        scopes: [
+          "events:write",
+          "integrations:read",
+          "agents:read",
+          "agents:write",
+          "simulations:run",
+          "calls:review",
+        ],
         prefix,
         keyHash,
       },
