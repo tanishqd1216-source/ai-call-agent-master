@@ -87,6 +87,8 @@ model Company {
   agents       Agent[]
   apiKeys      ApiKey[]
   agentDefinitionVersions AgentDefinitionVersion[]
+  simulationRuns          SimulationRun[]
+  simulationRunner        SimulationRunner?
 
   @@index([name])
 }
@@ -164,6 +166,7 @@ model Agent {
   updatedAt    DateTime   @updatedAt
 
   definitionVersions AgentDefinitionVersion[]
+  simulationRuns     SimulationRun[]
 
   @@unique([companyId, key])
   @@index([departmentId])
@@ -233,4 +236,62 @@ model ApiKey {
   createdAt  DateTime  @default(now())
 
   @@index([companyId])
+}
+
+// --- Test calls for a draft definition. Agent Studio queues a run; a test
+// runner in the voice agent repository (tools/simulation_runner.py) claims it
+// with the company's API key, plays the agent's golden-set calls against the
+// draft, and reports each case back as it finishes. Nothing here touches what
+// calls run: a run only ever reads the draft stored on it. ---
+
+model SimulationRun {
+  id          String    @id @default(cuid())
+  company     Company   @relation(fields: [companyId], references: [id])
+  companyId   String
+  agent       Agent     @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId     String
+  definition  Json // the draft under test, exactly as the Studio sent it
+  contentHash String // same hash as AgentDefinitionVersion.contentHash
+  status      String    @default("queued") // queued | running | completed | failed | cancelled
+  caseIds     String[]  @default([]) // empty = the agent's whole suite
+  caseLimit   Int? // run only the first N cases of the suite
+  totalCases  Int? // reported by the runner once it knows
+  passed      Int       @default(0)
+  failed      Int       @default(0)
+  errored     Int       @default(0)
+  error       String? // why the run failed or was cancelled
+  requestedBy String? // "user:<id>"
+  createdAt   DateTime  @default(now())
+  startedAt   DateTime?
+  finishedAt  DateTime?
+
+  cases SimulationCase[]
+
+  @@index([agentId, createdAt])
+  @@index([companyId, status, createdAt])
+}
+
+model SimulationCase {
+  id            String        @id @default(cuid())
+  run           SimulationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  runId         String
+  caseId        String
+  caseType      String?
+  verdict       String // PASS | FAIL | ERROR
+  violatedRules String[]      @default([])
+  reasoning     String? // the judge's per-rule results (JSON text), or an error message
+  transcript    String        @default("")
+  turnCount     Int?
+  latencyMs     Int?
+  createdAt     DateTime      @default(now())
+
+  @@unique([runId, caseId])
+}
+
+// When a test runner last asked this company for work, so the Studio can say
+// whether a queued run is going to be picked up.
+model SimulationRunner {
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companyId  String   @id
+  lastSeenAt DateTime
 }

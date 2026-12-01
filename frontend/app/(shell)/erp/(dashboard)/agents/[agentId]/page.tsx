@@ -4,6 +4,7 @@ import { requireSession } from "@/lib/auth";
 import {
   getAgentDefinition,
   getAgentDefinitionVersion,
+  listSimulations,
   type DefinitionVersionSummary,
 } from "@/lib/erp-api";
 import {
@@ -102,6 +103,16 @@ export default async function AgentStudioDetailPage({
     definition = templateDefinition(agent.key, agent.name);
     basedOn = { kind: "template" };
   }
+
+  // Test calls exist for agents that have a golden set in the voice agent
+  // repository, which today is the two built-in ones.
+  const simulation =
+    definition && isBuiltIn
+      ? {
+          overview: await listSimulations(session.token, agent.id),
+          liveHash: versions.find((v) => v.active)?.contentHash ?? null,
+        }
+      : null;
 
   const published = first(query.published);
   const activated = first(query.activated);
@@ -211,6 +222,7 @@ export default async function AgentStudioDetailPage({
           versions={versions.map((v) => ({ version: v.version, active: v.active }))}
           canEdit={isAdmin}
           basedOn={basedOn}
+          simulation={simulation}
         />
       )}
 

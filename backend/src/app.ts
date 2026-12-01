@@ -9,6 +9,7 @@ import { departmentsRouter } from "./routes/departments.js";
 import { integrationsRouter } from "./routes/integrations.js";
 import { apiKeysRouter } from "./routes/apiKeys.js";
 import { agentDefinitionsRouter } from "./routes/agentDefinitions.js";
+import { simulationsRouter } from "./routes/simulations.js";
 
 const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? "")
   .split(",")
@@ -40,6 +41,7 @@ export function createApp() {
   app.use("/api", integrationsRouter);
   app.use("/api", apiKeysRouter);
   app.use("/api", agentDefinitionsRouter);
+  app.use("/api", simulationsRouter);
 
   app.use(
     (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

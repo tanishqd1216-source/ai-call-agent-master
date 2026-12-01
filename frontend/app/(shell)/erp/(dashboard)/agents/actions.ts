@@ -7,10 +7,15 @@ import {
   ApiError,
   DefinitionRejectedError,
   activateAgentDefinitionVersion,
+  cancelSimulation,
   getAgentDefinition,
   getAgentDefinitionVersion,
+  getSimulation,
   publishAgentDefinition,
   setAgentKey,
+  startSimulation,
+  type SimulationRunDetail,
+  type SimulationRunSummary,
 } from "@/lib/erp-api";
 import {
   definitionFromForm,
@@ -36,6 +41,55 @@ export async function loadVersionValuesAction(
   if (!agentId || !Number.isInteger(version) || version < 1) return null;
   const row = await getAgentDefinitionVersion(token, agentId, version);
   return row ? studioValues(withDefaults(row.definition)) : null;
+}
+
+// ── Test calls ────────────────────────────────────────────────────────────────
+
+export type StartSimulationResult =
+  | { ok: true; run: SimulationRunSummary }
+  | { ok: false; error: string; details?: string[] };
+
+// Queues test calls for the draft in the form. Nothing is published.
+export async function startSimulationAction(formData: FormData): Promise<StartSimulationResult> {
+  const { token } = await requireSession();
+  const agentId = String(formData.get("agentId") ?? "");
+  if (!agentId) return { ok: false, error: "Missing agent." };
+
+  const current = await getAgentDefinition(token, agentId);
+  if (!current) return { ok: false, error: "This agent no longer exists." };
+  if (!current.agent.key) return { ok: false, error: "Give this agent a key first." };
+
+  const parsed = definitionFromForm(formData, current.agent.key);
+  if (!parsed.ok) {
+    return { ok: false, error: "Some values need fixing before this can be tested.", details: parsed.errors };
+  }
+
+  const limit = Number(formData.get("caseLimit"));
+  const caseLimit = Number.isInteger(limit) && limit > 0 ? limit : null;
+  try {
+    const run = await startSimulation(token, agentId, parsed.definition, caseLimit);
+    return { ok: true, run };
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 403) {
+      return { ok: false, error: "Only an admin can start test calls." };
+    }
+    if (err instanceof DefinitionRejectedError && (err.status === 400 || err.status === 409)) {
+      return { ok: false, error: err.message, details: err.issues.slice(0, 8) };
+    }
+    return { ok: false, error: "Could not start the test calls. Try again." };
+  }
+}
+
+// The current state of one run, polled by the Studio while it is in progress.
+export async function loadSimulationAction(runId: string): Promise<SimulationRunDetail | null> {
+  const { token } = await requireSession();
+  if (!runId) return null;
+  return getSimulation(token, runId);
+}
+
+export async function cancelSimulationAction(runId: string): Promise<void> {
+  const { token } = await requireSession();
+  if (runId) await cancelSimulation(token, runId);
 }
 
 export type PublishState = { error?: string; details?: string[]; info?: string } | null;

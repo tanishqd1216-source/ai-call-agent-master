@@ -223,7 +223,7 @@ describe.skipIf(!hasTestDb)("agent definitions (integration)", () => {
 
   it("gives new API keys read access to definitions by default, but not write", async () => {
     const created: any = await (await session("POST", "/api/api-keys", a.admin, { name: "default scopes" })).json();
-    expect(created.scopes).toEqual(["events:write", "integrations:read", "agents:read"]);
+    expect(created.scopes).toEqual(["events:write", "integrations:read", "agents:read", "simulations:run"]);
     expect((await machineGet("vetic_outbound", created.key)).status).toBe(200);
     const publish = await machinePut("vetic_outbound", created.key, { definition: sampleDefinition() });
     expect(publish.status).toBe(403);
