@@ -15,7 +15,33 @@ export type CallSummary = {
   endedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  // The automatic review's headline results, once the call has been reviewed.
+  review?: CallReviewHeadline | null;
 };
+
+export type ReviewSentiment = "positive" | "neutral" | "negative";
+export type ReviewResolved = "yes" | "no" | "unclear";
+
+export type CallReviewHeadline = {
+  status: "running" | "done" | "failed";
+  sentiment: ReviewSentiment | null;
+  resolved: ReviewResolved | null;
+  rulesFailed: string[];
+};
+
+export type RuleResult = { rule: string; result: "PASS" | "FAIL" | "N/A"; reason: string };
+
+export type CallReview = CallReviewHeadline & {
+  summary: string | null;
+  rulesChecked: number;
+  ruleResults: RuleResult[] | null;
+  model: string | null;
+  error: string | null;
+  reviewedAt: string | null;
+};
+
+// One spoken line. Phone numbers were masked before it was stored.
+export type TranscriptLine = { seq: number; role: "caller" | "agent"; text: string };
 
 export type CallTurn = {
   id: string;
@@ -40,9 +66,46 @@ export type CallEvent = {
   createdAt: string;
 };
 
-export type CallDetail = CallSummary & {
+export type CallDetail = Omit<CallSummary, "review"> & {
   turns: CallTurn[];
   events: CallEvent[];
+  transcript: TranscriptLine[];
+  review: CallReview | null;
+};
+
+type Count<K extends string = string> = { key: K; count: number };
+
+// Figures for the Insights page, computed from real calls and their reviews.
+export type Insights = {
+  days: number;
+  since: string;
+  // True when there were too many calls in the range to count them all.
+  truncated: boolean;
+  reviewer: { lastSeenAt: string | null; online: boolean };
+  calls: {
+    total: number;
+    ended: number;
+    // Finished calls that have a transcript, and so can be reviewed.
+    withTranscript: number;
+    byDirection: Count[];
+    avgDurationSeconds: number | null;
+    perDay: { date: string; count: number }[];
+    categories: Count[];
+  };
+  latency: {
+    turns: number;
+    avgSeconds: number | null;
+    p50Seconds: number | null;
+    p90Seconds: number | null;
+  };
+  reviews: {
+    reviewed: number;
+    awaitingReview: number;
+    sentiment: Count<ReviewSentiment>[];
+    resolved: Count<ReviewResolved>[];
+    noRuleBroken: number;
+    rules: { rule: string; applied: number; failed: number }[];
+  };
 };
 
 export type CallsListResponse = {
@@ -119,4 +182,8 @@ export function getCall(token: string, callId: string): Promise<CallDetail | nul
 
 export function getStats(token: string): Promise<CallStats> {
   return apiFetch<CallStats>(token, "/api/calls/stats");
+}
+
+export function getInsights(token: string, days: 7 | 30 | 90): Promise<Insights> {
+  return apiFetch<Insights>(token, `/api/insights?days=${days}`);
 }

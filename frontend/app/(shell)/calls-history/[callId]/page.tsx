@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { getCall } from "@/lib/api";
+import { getCall, type CallDetail } from "@/lib/api";
 import { requireSession } from "@/lib/auth";
 import { StatusBadge } from "@/components/StatusBadge";
+import { ResolvedBadge, SentimentBadge, ruleName } from "@/components/ReviewBadges";
 import { formatDateTime, formatDuration, formatSeconds } from "@/lib/format";
 
 export default async function CallDetailPage({
@@ -41,6 +42,42 @@ export default async function CallDetailPage({
         <Field label="Pet" value={call.pet ?? "—"} />
         <Field label="Category" value={call.category ?? "—"} />
         <Field label="Resolution" value={call.resolution ?? "—"} />
+      </div>
+
+      <div>
+        <h2 className="font-semibold tracking-tight mb-2">Review</h2>
+        <ReviewCard call={call} />
+      </div>
+
+      <div>
+        <h2 className="font-semibold tracking-tight mb-2">Transcript</h2>
+        {call.transcript.length === 0 ? (
+          <div className="rounded-xl border border-border bg-surface ring-1 ring-white/5 p-6 text-center text-muted-foreground">
+            No transcript was recorded for this call.
+          </div>
+        ) : (
+          <div className="rounded-xl border border-border bg-surface ring-1 ring-white/5 p-4 flex flex-col gap-3">
+            <p className="text-xs text-muted-foreground">
+              Phone numbers are replaced with [number] before a transcript is stored.
+            </p>
+            <ol className="flex flex-col gap-2">
+              {call.transcript.map((line) => (
+                <li key={line.seq} className="grid grid-cols-[4rem_1fr] gap-3 text-sm">
+                  <span
+                    className={
+                      line.role === "agent"
+                        ? "text-xs font-medium text-primary pt-0.5"
+                        : "text-xs font-medium text-muted-foreground pt-0.5"
+                    }
+                  >
+                    {line.role === "agent" ? "Agent" : "Caller"}
+                  </span>
+                  <span className="break-words">{line.text}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
       </div>
 
       <div>
@@ -83,6 +120,78 @@ export default async function CallDetailPage({
           </ol>
         )}
       </div>
+    </div>
+  );
+}
+
+function ReviewCard({ call }: { call: CallDetail }) {
+  const box = "rounded-xl border border-border bg-surface ring-1 ring-white/5 p-4";
+  const review = call.review;
+
+  if (!review || review.status !== "done") {
+    let message = "This call has not been reviewed yet. Calls are reviewed automatically shortly after they end.";
+    if (call.status !== "ended") message = "The review is written once the call has ended.";
+    else if (call.transcript.length === 0) message = "This call has no transcript, so there is nothing to review.";
+    else if (review?.status === "running") message = "This call is being reviewed now.";
+    else if (review?.status === "failed") {
+      message = `The automatic review did not finish${review.error ? `: ${review.error}` : "."} It is retried a few times.`;
+    }
+    return <div className={`${box} text-sm text-muted-foreground`}>{message}</div>;
+  }
+
+  const graded = (review.ruleResults ?? []).filter((r) => r.result !== "N/A");
+  const broken = graded.filter((r) => r.result === "FAIL");
+  const followed = graded.filter((r) => r.result === "PASS");
+
+  return (
+    <div className={`${box} flex flex-col gap-4`}>
+      <div className="flex flex-wrap items-center gap-2">
+        {review.sentiment && <SentimentBadge sentiment={review.sentiment} />}
+        {review.resolved && <ResolvedBadge resolved={review.resolved} />}
+        <span className="text-xs text-muted-foreground">
+          {review.reviewedAt && `Reviewed ${formatDateTime(review.reviewedAt)}`}
+          {review.model && ` · ${review.model}`}
+        </span>
+      </div>
+
+      <p className="text-sm">{review.summary}</p>
+
+      <div className="flex flex-col gap-2">
+        <h3 className="text-sm font-medium">
+          {graded.length === 0
+            ? "No rule applied to this call"
+            : broken.length === 0
+              ? `All ${graded.length} rules that applied were followed`
+              : `${broken.length} of ${graded.length} rules that applied ${broken.length === 1 ? "was" : "were"} broken`}
+        </h3>
+        {[...broken, ...followed].length > 0 && (
+          <ul className="flex flex-col gap-1.5 text-sm">
+            {[...broken, ...followed].map((r) => (
+              <li key={r.rule} className="grid grid-cols-[4.5rem_1fr] gap-3">
+                <span
+                  className={
+                    r.result === "FAIL"
+                      ? "text-xs font-medium text-status-error-fg pt-0.5"
+                      : "text-xs font-medium text-muted-foreground pt-0.5"
+                  }
+                >
+                  {r.result === "FAIL" ? "Broken" : "Followed"}
+                </span>
+                <span>
+                  <span className="font-medium">{ruleName(r.rule)}</span>
+                  {r.reason && <span className="text-muted-foreground"> — {r.reason}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <p className="text-xs text-muted-foreground">
+        {review.model?.startsWith("none")
+          ? "The caller never spoke, so this review was filled in without a language model."
+          : "Written by language models from the transcript. It can be wrong; read the transcript before acting on it."}
+      </p>
     </div>
   );
 }

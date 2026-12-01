@@ -185,7 +185,8 @@ export type ApiKeyScope =
   | "integrations:read"
   | "agents:read"
   | "agents:write"
-  | "simulations:run";
+  | "simulations:run"
+  | "calls:review";
 
 export type ApiKey = {
   id: string;

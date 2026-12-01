@@ -169,6 +169,18 @@ export function MobileNavDrawer({
               </Link>
 
               <Link
+                href="/insights"
+                className={cn(
+                  "block rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                  pathname === "/insights"
+                    ? "bg-sidebar-accent text-sidebar-foreground"
+                    : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                )}
+              >
+                Insights
+              </Link>
+
+              <Link
                 href="/erp/agents"
                 className={cn(
                   "block rounded-lg px-3 py-2 text-sm font-medium transition-colors",
