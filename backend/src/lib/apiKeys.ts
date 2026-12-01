@@ -5,12 +5,14 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 // agents:read        load the company's published agent definitions
 // agents:write       publish a new version of an agent definition
 // simulations:run    claim queued test runs and report their results
+// calls:review       claim finished calls and report their automatic reviews
 export const API_KEY_SCOPES = [
   "events:write",
   "integrations:read",
   "agents:read",
   "agents:write",
   "simulations:run",
+  "calls:review",
 ] as const;
 // What a key gets when none are asked for: everything the voice agent and its
 // test runner need. Publishing definitions is opt-in.
@@ -19,6 +21,7 @@ export const DEFAULT_API_KEY_SCOPES: ApiKeyScope[] = [
   "integrations:read",
   "agents:read",
   "simulations:run",
+  "calls:review",
 ];
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 

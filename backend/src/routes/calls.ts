@@ -33,6 +33,9 @@ callsRouter.get("/calls", async (req, res) => {
         orderBy: { startedAt: "desc" },
         take: limit,
         skip: offset,
+        include: {
+          review: { select: { status: true, sentiment: true, resolved: true, rulesFailed: true } },
+        },
       }),
       prisma.call.count({ where }),
     ]);
@@ -80,6 +83,8 @@ callsRouter.get("/calls/:callId", async (req, res) => {
       include: {
         turns: { orderBy: { turn: "asc" } },
         events: { orderBy: { createdAt: "asc" } },
+        transcript: { orderBy: { seq: "asc" }, select: { seq: true, role: true, text: true } },
+        review: true,
       },
     });
     if (!call) {

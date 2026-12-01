@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { CallSummary } from "@/lib/api";
 import { formatDateTime, formatDuration } from "@/lib/format";
 import { StatusBadge } from "./StatusBadge";
+import { ReviewHeadline } from "./ReviewBadges";
 import {
   Table,
   TableBody,
@@ -32,6 +33,7 @@ export function CallsTable({ calls }: { calls: CallSummary[] }) {
             <TableHead className="text-muted-foreground">Resolution</TableHead>
             <TableHead className="text-muted-foreground">Owner / Pet</TableHead>
             <TableHead className="text-muted-foreground">Duration</TableHead>
+            <TableHead className="text-muted-foreground">Review</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -56,6 +58,9 @@ export function CallsTable({ calls }: { calls: CallSummary[] }) {
                 {call.pet ? ` / ${call.pet}` : ""}
               </TableCell>
               <TableCell>{formatDuration(call.startedAt, call.endedAt)}</TableCell>
+              <TableCell>
+                <ReviewHeadline review={call.review} />
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>

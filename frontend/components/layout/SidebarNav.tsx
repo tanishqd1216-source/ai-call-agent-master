@@ -3,7 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Building2, ChevronDown, ChevronRight, PhoneCall, Plug, SlidersHorizontal } from "lucide-react";
+import {
+  BarChart3,
+  Building2,
+  ChevronDown,
+  ChevronRight,
+  PhoneCall,
+  Plug,
+  SlidersHorizontal,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { DepartmentDetail } from "@/lib/erp-api";
 
@@ -129,6 +137,18 @@ export function SidebarNav({ departments }: { departments: DepartmentDetail[] })
       >
         <PhoneCall className="h-4 w-4" />
         Call Summary
+      </Link>
+      <Link
+        href="/insights"
+        className={cn(
+          "flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+          pathname === "/insights"
+            ? "bg-sidebar-accent text-sidebar-foreground"
+            : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+        )}
+      >
+        <BarChart3 className="h-4 w-4" />
+        Insights
       </Link>
       <Link
         href="/erp/agents"
