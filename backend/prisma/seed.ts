@@ -36,7 +36,7 @@ async function main() {
     agents: { name: string; launchUrl?: string; key?: string }[];
   }[] = [
     { slug: "sales", name: "Sales", sortOrder: 0, agents: [{ name: "Inbound Sales Agent", key: "vetic_sales" }] },
-    { slug: "hr", name: "HR", sortOrder: 1, agents: [{ name: "HR Helpdesk Agent" }] },
+    { slug: "hr", name: "HR", sortOrder: 1, agents: [{ name: "HR Helpdesk Agent", key: "vetic_hr" }] },
     {
       slug: "customer-support",
       name: "Customer Support",
@@ -52,9 +52,9 @@ async function main() {
       slug: "billing-collections",
       name: "Billing & Collections",
       sortOrder: 4,
-      agents: [{ name: "Collections Agent" }],
+      agents: [{ name: "Collections Agent", key: "vetic_collections" }],
     },
-    { slug: "onboarding", name: "Onboarding", sortOrder: 5, agents: [{ name: "Onboarding Agent" }] },
+    { slug: "onboarding", name: "Onboarding", sortOrder: 5, agents: [{ name: "Onboarding Agent", key: "vetic_onboarding" }] },
   ];
 
   for (const dept of departments) {
