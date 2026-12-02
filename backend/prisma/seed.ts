@@ -35,7 +35,7 @@ async function main() {
     sortOrder: number;
     agents: { name: string; launchUrl?: string; key?: string }[];
   }[] = [
-    { slug: "sales", name: "Sales", sortOrder: 0, agents: [{ name: "Inbound Sales Agent" }] },
+    { slug: "sales", name: "Sales", sortOrder: 0, agents: [{ name: "Inbound Sales Agent", key: "vetic_sales" }] },
     { slug: "hr", name: "HR", sortOrder: 1, agents: [{ name: "HR Helpdesk Agent" }] },
     {
       slug: "customer-support",
