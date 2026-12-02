@@ -40,7 +40,7 @@ export function Sidebar({
         </Link>
 
         <div className="flex-1 overflow-y-auto px-3 py-4">
-          <SidebarNav departments={departments} />
+          <SidebarNav departments={departments} isAdmin={session?.user.role === "admin"} />
         </div>
 
         {session && (

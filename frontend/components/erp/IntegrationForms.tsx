@@ -111,6 +111,7 @@ export function NewApiKeyForm() {
           setCopied(false);
           formAction(formData);
         }}
+        id="new-api-key-form"
         className="flex flex-col gap-3 sm:flex-row sm:items-end"
       >
         <div className="flex-1">
@@ -122,6 +123,16 @@ export function NewApiKeyForm() {
           {isPending ? "Creating…" : "Create key"}
         </Button>
       </form>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" name="canPublish" form="new-api-key-form" className="mt-0.5" />
+        <span>
+          Also allow this key to publish agent definitions
+          <span className="block text-xs text-muted-foreground">
+            Needed by <code>tools/sync_agent_definitions.py</code>. Leave it off for the key the voice agent runs
+            with: a key that can publish can change what every agent says.
+          </span>
+        </span>
+      </label>
 
       {state?.error && <ErrorNote>{state.error}</ErrorNote>}
 
