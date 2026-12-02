@@ -15,6 +15,7 @@ const FILTERS: { value: string; label: string }[] = [
   { value: "api_key", label: "API keys" },
   { value: "integration", label: "Connections" },
   { value: "agent_definition", label: "Agent definitions" },
+  { value: "platform", label: "Meridian access" },
 ];
 
 function first(value: string | string[] | undefined): string {
@@ -30,7 +31,10 @@ function text(value: unknown): string {
 function describe(entry: AuditEntry): string {
   const who =
     entry.actor.type === "platform"
-      ? "The platform owner"
+      ? // A named Meridian admin, or the platform secret, which has no name.
+        entry.actor.label && entry.actor.label !== "platform"
+        ? `${entry.actor.label} (Meridian admin)`
+        : "The platform owner"
       : entry.actor.type === "api_key"
         ? `API key “${entry.actor.label ?? "unknown"}”`
         : (entry.actor.label ?? "Someone");
@@ -72,6 +76,8 @@ function describe(entry: AuditEntry): string {
       return `${who} made version ${text(d.version)} of ${what} live${text(d.from) ? `, replacing version ${text(d.from)}` : ""}.`;
     case "company.created":
       return `${who} created this company.`;
+    case "platform.entered":
+      return `${who} opened this company to work in it.`;
     default:
       return `${who}: ${entry.action}${what ? ` (${what})` : ""}.`;
   }

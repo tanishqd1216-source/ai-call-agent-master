@@ -10,6 +10,11 @@ const prisma = new PrismaClient({ adapter });
 
 const TEST_EMAIL = "operator@vetic.in";
 const TEST_PASSWORD = "ChangeMe123!";
+// The platform operator's own company, and its admin: the one login that can
+// open every company on the platform. Starts with the same password as the
+// test login above. Change both before anyone else can reach the site.
+const PLATFORM_COMPANY = "Meridian";
+const PLATFORM_ADMIN_EMAIL = "admin@meridian";
 
 async function main() {
   const company = await prisma.company.upsert({
@@ -27,6 +32,25 @@ async function main() {
       name: "Operator",
       role: "admin",
       companyId: company.id,
+    },
+  });
+
+  const platformCompany = await prisma.company.upsert({
+    where: { name: PLATFORM_COMPANY },
+    update: {},
+    create: { name: PLATFORM_COMPANY },
+  });
+  await prisma.user.upsert({
+    where: { email: PLATFORM_ADMIN_EMAIL },
+    // An existing account keeps its password; it is only made a platform admin.
+    update: { platformAdmin: true },
+    create: {
+      email: PLATFORM_ADMIN_EMAIL,
+      passwordHash: await hashPassword(TEST_PASSWORD),
+      name: "Meridian admin",
+      role: "admin",
+      companyId: platformCompany.id,
+      platformAdmin: true,
     },
   });
 
@@ -95,6 +119,7 @@ async function main() {
   console.log("Seed complete.");
   console.log(`Company: ${company.name}`);
   console.log(`Test login -> email: ${TEST_EMAIL}  password: ${TEST_PASSWORD}`);
+  console.log(`Platform admin -> email: ${PLATFORM_ADMIN_EMAIL}  (same password unless it already existed)`);
 }
 
 main()

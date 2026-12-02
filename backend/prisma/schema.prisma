@@ -95,6 +95,7 @@ model Company {
   callReviewer            CallReviewer?
   auditLogs               AuditLog[]
   invites                 UserInvite[]
+  actingSessions          Session[]                @relation("SessionActingCompany")
 
   @@index([name])
 }
@@ -108,15 +109,18 @@ enum Role {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  passwordHash String
-  name         String?
-  role         Role     @default(operator)
-  company      Company  @relation(fields: [companyId], references: [id])
-  companyId    String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id            String   @id @default(cuid())
+  email         String   @unique
+  passwordHash  String
+  name          String?
+  role          Role     @default(operator)
+  company       Company  @relation(fields: [companyId], references: [id])
+  companyId     String
+  // Works for the platform itself and may open any company on it, acting as
+  // that company's admin. Set by the seed or by hand, never through an invite.
+  platformAdmin Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   sessions Session[]
 
@@ -124,12 +128,16 @@ model User {
 }
 
 model Session {
-  id        String   @id @default(cuid())
-  token     String   @unique
-  user      User     @relation(fields: [userId], references: [id])
-  userId    String
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+  id              String   @id @default(cuid())
+  token           String   @unique
+  user            User     @relation(fields: [userId], references: [id])
+  userId          String
+  // The company a platform admin has opened in this session. Null means their
+  // own. Ignored for anyone who is not a platform admin.
+  actingCompany   Company? @relation("SessionActingCompany", fields: [actingCompanyId], references: [id], onDelete: SetNull)
+  actingCompanyId String?
+  expiresAt       DateTime
+  createdAt       DateTime @default(now())
 
   @@index([userId])
   @@index([expiresAt])

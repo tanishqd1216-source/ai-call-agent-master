@@ -63,6 +63,7 @@ authRouter.post("/auth/login", async (req, res) => {
       token,
       user: { id: user.id, email: user.email, name: user.name, role: user.role },
       company: { id: user.company.id, name: user.company.name },
+      platformAdmin: user.platformAdmin,
     });
   } catch (err) {
     logger.error({ err }, "login failed");
@@ -75,7 +76,12 @@ authRouter.post("/auth/logout", requireAuth, async (req, res) => {
     const header = req.header("authorization") ?? "";
     const token = header.split(" ")[1];
     if (token) await deleteSession(token);
-    await recordAudit({ companyId: req.auth!.company.id, actor: userActor(req), action: "auth.logout", req });
+    await recordAudit({
+      companyId: req.auth!.homeCompany.id,
+      actor: { type: "user", id: req.auth!.user.id, label: req.auth!.user.email },
+      action: "auth.logout",
+      req,
+    });
     res.status(204).end();
   } catch (err) {
     logger.error({ err }, "logout failed");
@@ -84,9 +90,14 @@ authRouter.post("/auth/logout", requireAuth, async (req, res) => {
 });
 
 authRouter.get("/auth/me", requireAuth, (req, res) => {
-  const { user, company } = req.auth!;
+  const { user, company, homeCompany, platformAdmin, actingAsPlatformAdmin } = req.auth!;
   res.json({
     user: { id: user.id, email: user.email, name: user.name, role: user.role },
+    // The company this session is working in. For a platform admin who has
+    // opened another company it is that company, and `homeCompany` is their own.
     company: { id: company.id, name: company.name },
+    platformAdmin,
+    actingAsPlatformAdmin,
+    homeCompany: { id: homeCompany.id, name: homeCompany.name },
   });
 });

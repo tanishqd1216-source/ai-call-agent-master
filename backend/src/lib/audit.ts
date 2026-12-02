@@ -27,15 +27,18 @@ export const AUDIT_ACTIONS = [
   "agent_definition.published",
   "agent_definition.activated",
   "company.created",
+  "platform.entered",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 export type AuditActor = { type: "user" | "api_key" | "platform"; id?: string | null; label?: string | null };
 export type AuditTarget = { type: string; id?: string | null; label?: string | null };
 
+// A platform admin acting inside a company is recorded as such, so the
+// company can tell its own people's actions from the platform's.
 export function userActor(req: Request): AuditActor {
-  const user = req.auth!.user;
-  return { type: "user", id: user.id, label: user.email };
+  const { user, actingAsPlatformAdmin } = req.auth!;
+  return { type: actingAsPlatformAdmin ? "platform" : "user", id: user.id, label: user.email };
 }
 
 export function apiKeyActor(req: Request): AuditActor {

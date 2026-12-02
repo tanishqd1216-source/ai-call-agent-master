@@ -6,8 +6,19 @@ export type ErpUser = { id: string; email: string; name: string | null; role: Er
 export type ErpCompany = { id: string; name: string };
 
 export type LoginResult =
-  | { ok: true; token: string; user: ErpUser; company: ErpCompany }
+  | { ok: true; token: string; user: ErpUser; company: ErpCompany; platformAdmin: boolean }
   | { ok: false; error: string };
+
+// Who a session is. `company` is the company it is working in right now. For
+// a platform admin who has opened another company that is the opened one, and
+// `homeCompany` is still their own.
+export type Me = {
+  user: ErpUser;
+  company: ErpCompany;
+  homeCompany: ErpCompany;
+  platformAdmin: boolean;
+  actingAsPlatformAdmin: boolean;
+};
 
 export type Department = {
   id: string;
@@ -47,18 +58,23 @@ export async function login(email: string, password: string): Promise<LoginResul
   if (!res.ok) {
     return { ok: false, error: data.error ?? "Invalid email or password." };
   }
-  return { ok: true, token: data.token, user: data.user, company: data.company };
+  return { ok: true, token: data.token, user: data.user, company: data.company, platformAdmin: Boolean(data.platformAdmin) };
 }
 
-export async function getMe(
-  token: string,
-): Promise<{ user: ErpUser; company: ErpCompany } | null> {
+export async function getMe(token: string): Promise<Me | null> {
   const res = await fetch(`${apiBaseUrl()}/api/auth/me`, {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
   });
   if (!res.ok) return null;
-  return res.json();
+  const data = await res.json();
+  return {
+    user: data.user,
+    company: data.company,
+    homeCompany: data.homeCompany ?? data.company,
+    platformAdmin: Boolean(data.platformAdmin),
+    actingAsPlatformAdmin: Boolean(data.actingAsPlatformAdmin),
+  };
 }
 
 export async function logout(token: string): Promise<void> {
@@ -546,7 +562,8 @@ export async function acceptInvite(inviteToken: string, name: string, password: 
   });
   if (!res.ok) return { ok: false, error: await errorMessage(res, "Could not accept the invite.") };
   const data = await res.json();
-  return { ok: true, token: data.token, user: data.user, company: data.company };
+  // Nobody becomes a platform admin through an invite.
+  return { ok: true, token: data.token, user: data.user, company: data.company, platformAdmin: false };
 }
 
 export type AuditEntry = {
@@ -587,6 +604,61 @@ export async function createCompany(
   const res = await fetch(`${apiBaseUrl()}/api/platform/companies`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Platform-Secret": platformSecret },
+    body: JSON.stringify({ name, adminEmail }),
+    cache: "no-store",
+  });
+  if (!res.ok) return { ok: false, status: res.status, error: await errorMessage(res, "Could not create the company.") };
+  return { ok: true, created: await res.json() };
+}
+
+// ── For a platform admin: every company on the platform ────────────────────────
+
+export type PlatformCompany = {
+  id: string;
+  name: string;
+  createdAt: string;
+  people: number;
+  calls: number;
+  agents: number;
+};
+
+export type PlatformCompanies = {
+  // The company the session is working in right now, and the admin's own.
+  currentCompanyId: string;
+  homeCompanyId: string;
+  companies: PlatformCompany[];
+};
+
+// Null when the signed-in person is not a platform admin: to them the list
+// does not exist.
+export async function listCompanies(token: string): Promise<PlatformCompanies | null> {
+  const res = await fetch(`${apiBaseUrl()}/api/platform/companies`, { headers: authed(token), cache: "no-store" });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new ApiError(res.status, `Failed to load companies (${res.status})`);
+  return res.json();
+}
+
+// Opens a company in this session, so every page shows that company and the
+// platform admin works in it as its admin. `null` goes back to their own.
+export async function openCompany(token: string, companyId: string | null): Promise<void> {
+  const res = await fetch(`${apiBaseUrl()}/api/platform/open`, {
+    method: "POST",
+    headers: authed(token, true),
+    body: JSON.stringify({ companyId }),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new ApiError(res.status, await errorMessage(res, "Could not open the company."));
+}
+
+// The same as createCompany, for a signed-in platform admin: no secret needed.
+export async function createCompanyAsPlatformAdmin(
+  token: string,
+  name: string,
+  adminEmail: string,
+): Promise<{ ok: true; created: CreatedCompany } | { ok: false; status: number; error: string }> {
+  const res = await fetch(`${apiBaseUrl()}/api/platform/companies`, {
+    method: "POST",
+    headers: authed(token, true),
     body: JSON.stringify({ name, adminEmail }),
     cache: "no-store",
   });

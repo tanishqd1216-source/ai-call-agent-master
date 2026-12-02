@@ -8,6 +8,7 @@ import {
   Building2,
   ChevronDown,
   ChevronRight,
+  Globe,
   PhoneCall,
   Plug,
   ScrollText,
@@ -20,10 +21,13 @@ import type { DepartmentDetail } from "@/lib/erp-api";
 export function SidebarNav({
   departments,
   isAdmin = false,
+  isPlatformAdmin = false,
 }: {
   departments: DepartmentDetail[];
   // People and the audit log are for admins; everyone else is not shown the links.
   isAdmin?: boolean;
+  // The Meridian admin also gets the list of every company.
+  isPlatformAdmin?: boolean;
 }) {
   const pathname = usePathname();
 
@@ -41,6 +45,20 @@ export function SidebarNav({
 
   return (
     <nav className="flex flex-col gap-1">
+      {isPlatformAdmin && (
+        <Link
+          href="/platform"
+          className={cn(
+            "flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+            pathname === "/platform"
+              ? "bg-sidebar-accent text-sidebar-foreground"
+              : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+          )}
+        >
+          <Globe className="h-4 w-4" />
+          Companies
+        </Link>
+      )}
       <button
         type="button"
         onClick={() => setDepartmentsOpen((o) => !o)}

@@ -1,7 +1,7 @@
 import { requireSession } from "@/lib/auth";
 
 export default async function ErpDashboardPage() {
-  await requireSession();
+  const session = await requireSession();
 
   return (
     // Breaks out of the shell layout's `max-w-6xl mx-auto` (1152px) so this
@@ -14,7 +14,7 @@ export default async function ErpDashboardPage() {
             <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
               Company
             </div>
-            <div className="text-lg font-bold tracking-tight">Vetic Pet-Care</div>
+            <div className="text-lg font-bold tracking-tight">{session.company.name}</div>
           </div>
 
           <div className="rounded-2xl border border-border bg-surface ring-1 ring-white/5 shadow-2xl p-8 md:p-12">

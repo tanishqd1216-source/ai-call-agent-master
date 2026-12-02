@@ -8,7 +8,14 @@ const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 export type ErpSession = {
   token: string;
   user: ErpUser;
+  // The company this session is working in. For the Meridian admin that is
+  // whichever company they have opened; otherwise it is their own.
   company: ErpCompany;
+  homeCompany: ErpCompany;
+  // The Meridian admin: can see and open every company.
+  platformAdmin: boolean;
+  // True while the Meridian admin is working inside another company.
+  actingAsPlatformAdmin: boolean;
 };
 
 export async function getSession(): Promise<ErpSession | null> {
@@ -19,7 +26,7 @@ export async function getSession(): Promise<ErpSession | null> {
   const me = await getMe(token);
   if (!me) return null;
 
-  return { token, user: me.user, company: me.company };
+  return { token, ...me };
 }
 
 export async function requireSession(): Promise<ErpSession> {

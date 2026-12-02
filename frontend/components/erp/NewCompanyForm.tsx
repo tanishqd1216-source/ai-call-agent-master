@@ -4,9 +4,15 @@ import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createCompanyAction, type NewCompanyState } from "@/app/platform/new-company/actions";
+import { createCompanyAsAdminAction } from "@/app/(shell)/platform/actions";
 
-export function NewCompanyForm() {
-  const [state, formAction, isPending] = useActionState<NewCompanyState, FormData>(createCompanyAction, null);
+// "secret": anyone holding the platform secret, typed in each time.
+// "session": the signed-in Meridian admin, who needs no secret.
+export function NewCompanyForm({ mode = "secret" }: { mode?: "secret" | "session" }) {
+  const [state, formAction, isPending] = useActionState<NewCompanyState, FormData>(
+    mode === "session" ? createCompanyAsAdminAction : createCompanyAction,
+    null,
+  );
   const [copied, setCopied] = useState(false);
   const created = state && "created" in state ? state.created : null;
   const error = state && "error" in state ? state.error : null;
@@ -29,13 +35,15 @@ export function NewCompanyForm() {
         }}
         className="flex flex-col gap-4"
       >
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium text-muted-foreground">Platform secret</span>
-          <Input name="secret" type="password" required autoComplete="off" />
-          <span className="text-xs text-muted-foreground">
-            The value of PLATFORM_ADMIN_SECRET on the server. It is checked there and not stored by this page.
-          </span>
-        </label>
+        {mode === "secret" && (
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium text-muted-foreground">Platform secret</span>
+            <Input name="secret" type="password" required autoComplete="off" />
+            <span className="text-xs text-muted-foreground">
+              The value of PLATFORM_ADMIN_SECRET on the server. It is checked there and not stored by this page.
+            </span>
+          </label>
+        )}
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium text-muted-foreground">Company name</span>
           <Input name="name" required minLength={2} maxLength={100} placeholder="Northside Vets" autoComplete="off" />

@@ -46,10 +46,15 @@ export const eventIngestionSchema = z.object({
 
 export type EventIngestionInput = z.infer<typeof eventIngestionSchema>;
 
+// Sign-in looks the address up; it does not need to be a deliverable email.
+// The platform admin's is "admin@meridian", which has no top-level domain.
 export const loginSchema = z.object({
   email: z
     .string()
-    .email()
+    .trim()
+    .min(3)
+    .max(254)
+    .regex(/^[^\s@]+@[^\s@]+$/)
     .transform((v) => v.toLowerCase()),
   password: z.string().min(1),
 });

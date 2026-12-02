@@ -312,6 +312,119 @@ describe.skipIf(!hasTestDb)("audit log, invites, company creation and rate limit
     });
   });
 
+  describe("the platform admin", () => {
+    // A platform admin's address need not be a deliverable email.
+    async function platformAdmin() {
+      const { hashPassword } = await import("../lib/passwords.js");
+      const home = await prisma.company.create({ data: { name: `Platform Home ${uid()}` } });
+      const email = `admin-${uid()}@meridian`;
+      const user = await prisma.user.create({
+        data: { email, role: "admin", companyId: home.id, platformAdmin: true, passwordHash: await hashPassword(PASSWORD) },
+      });
+      const session: any = await (await login(email, PASSWORD)).json();
+      return { email, id: user.id, homeId: home.id, token: session.token as string, session };
+    }
+    const me = async (token: string) => (await (await get("/api/auth/me", token)).json()) as any;
+    const open = (token: string, companyId: string | null) => send("POST", "/api/platform/open", token, { companyId });
+
+    it("signs in with an address that has no top-level domain, and starts in its own company", async () => {
+      const admin = await platformAdmin();
+      expect(admin.session.platformAdmin).toBe(true);
+      expect(await me(admin.token)).toMatchObject({
+        platformAdmin: true,
+        actingAsPlatformAdmin: false,
+        company: { id: admin.homeId },
+        homeCompany: { id: admin.homeId },
+      });
+      expect((await login("not-an-address", PASSWORD)).status).toBe(400);
+      // An ordinary sign-in says so too.
+      const ordinary = await newUser(a.companyId);
+      expect(((await (await login(ordinary.email, PASSWORD)).json()) as any).platformAdmin).toBe(false);
+    });
+
+    it("lists every company, and nobody else can", async () => {
+      const admin = await platformAdmin();
+      const list: any = await (await get("/api/platform/companies", admin.token)).json();
+      const ids = list.companies.map((c: any) => c.id);
+      expect(ids).toEqual(expect.arrayContaining([a.companyId, b.companyId, admin.homeId]));
+      expect(list.companies.find((c: any) => c.id === a.companyId)).toMatchObject({ people: expect.any(Number), calls: expect.any(Number) });
+      expect(list).toMatchObject({ currentCompanyId: admin.homeId, homeCompanyId: admin.homeId });
+
+      // To a company's own admin these routes do not exist.
+      expect((await get("/api/platform/companies", a.admin)).status).toBe(404);
+      expect((await open(a.admin, b.companyId)).status).toBe(404);
+      expect((await fetch(`${baseUrl}/api/platform/companies`)).status).toBe(401);
+    });
+
+    it("opens a company and works in it as its admin, on the record", async () => {
+      const admin = await platformAdmin();
+      const tenant = await createTenant(baseUrl);
+      const before: any = await (await get("/api/users", admin.token)).json();
+      expect(before.users.map((u: any) => u.email)).toEqual([admin.email]);
+
+      expect((await open(admin.token, "no-such-company")).status).toBe(404);
+      const opened = await open(admin.token, tenant.companyId);
+      expect(opened.status).toBe(200);
+      expect(await me(admin.token)).toMatchObject({
+        platformAdmin: true,
+        actingAsPlatformAdmin: true,
+        user: { email: admin.email, role: "admin" },
+        company: { id: tenant.companyId },
+        homeCompany: { id: admin.homeId },
+      });
+
+      // Every company-scoped route now answers for the opened company.
+      const people: any = await (await get("/api/users", admin.token)).json();
+      expect(people.users).toHaveLength(3);
+      expect(people.users.some((u: any) => u.email === admin.email)).toBe(false);
+      expect((await send("POST", "/api/api-keys", admin.token, { name: "made by the platform" })).status).toBe(201);
+      const keys: any = await (await get("/api/api-keys", tenant.admin)).json();
+      expect(keys.some((k: any) => k.name === "made by the platform")).toBe(true);
+
+      // The company's own admin can see that the platform came in and what it did.
+      const entries = await audit(tenant.admin);
+      expect(entries.filter((e) => e.actor.type === "platform").map((e) => [e.action, e.actor.label])).toEqual([
+        ["api_key.created", admin.email],
+        ["platform.entered", admin.email],
+      ]);
+
+      // Opening is per session: a second sign-in starts at home.
+      const other: any = await (await login(admin.email, PASSWORD)).json();
+      expect((await me(other.token)).company.id).toBe(admin.homeId);
+
+      expect((await open(admin.token, null)).status).toBe(200);
+      expect(await me(admin.token)).toMatchObject({ actingAsPlatformAdmin: false, company: { id: admin.homeId } });
+      // A whole new company and three sign-ins: slower than the default allows.
+    }, 30_000);
+
+    it("loses the opened company the moment it stops being a platform admin", async () => {
+      const admin = await platformAdmin();
+      await open(admin.token, a.companyId);
+      expect((await me(admin.token)).company.id).toBe(a.companyId);
+      await prisma.user.update({ where: { id: admin.id }, data: { platformAdmin: false } });
+      expect(await me(admin.token)).toMatchObject({ platformAdmin: false, actingAsPlatformAdmin: false, company: { id: admin.homeId } });
+      expect((await get("/api/platform/companies", admin.token)).status).toBe(404);
+    });
+
+    it("creates a company without the platform secret", async () => {
+      delete process.env.PLATFORM_ADMIN_SECRET;
+      const admin = await platformAdmin();
+      const name = `Admin Made ${uid()}`;
+      const res = await send("POST", "/api/platform/companies", admin.token, { name, adminEmail: `first-${uid()}@example.test` });
+      expect(res.status).toBe(201);
+      const body: any = await res.json();
+      const log = await prisma.auditLog.findMany({ where: { companyId: body.company.id }, orderBy: { createdAt: "asc" } });
+      expect(log.map((e) => [e.action, e.actorType, e.actorLabel])).toEqual([
+        ["company.created", "platform", admin.email],
+        ["user.invited", "platform", admin.email],
+      ]);
+      // A company's own admin still cannot, with no secret configured.
+      expect(
+        (await send("POST", "/api/platform/companies", a.admin, { name: `Nope ${uid()}`, adminEmail: `n-${uid()}@example.test` })).status,
+      ).toBe(404);
+    });
+  });
+
   describe("rate limits", () => {
     it("locks sign-in for an address after repeated failures, and for no one else", async () => {
       process.env.RATE_LIMIT_LOGIN_PER_EMAIL = "3";

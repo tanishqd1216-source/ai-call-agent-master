@@ -204,6 +204,20 @@ export function MobileNavDrawer({
                 Integrations
               </Link>
 
+              {session?.platformAdmin && (
+                <Link
+                  href="/platform"
+                  className={cn(
+                    "block rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                    pathname === "/platform"
+                      ? "bg-sidebar-accent text-sidebar-foreground"
+                      : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                  )}
+                >
+                  Companies
+                </Link>
+              )}
+
               {session?.user.role === "admin" && (
                 <>
                   <Link
