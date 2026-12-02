@@ -1,9 +1,10 @@
-import { Router, type Response } from "express";
+import { Router, type Request, type Response } from "express";
 import { prisma } from "../lib/prisma.js";
 import { logger } from "../lib/logger.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { requireRole } from "../middleware/requireRole.js";
 import { requireApiKey } from "../middleware/requireApiKey.js";
+import { apiKeyActor, recordAudit, userActor, type AuditActor } from "../lib/audit.js";
 import {
   activateDefinitionSchema,
   definitionHash,
@@ -94,10 +95,12 @@ async function publish(agent: Agent, definition: AgentDefinition, note: string |
 }
 
 async function respondToPublish(
+  req: Request,
   res: Response,
   agent: Agent,
   body: unknown,
   createdBy: string,
+  actor: AuditActor,
 ): Promise<void> {
   const parsed = publishDefinitionSchema.safeParse(body);
   if (!parsed.success) {
@@ -108,6 +111,14 @@ async function respondToPublish(
     const { row, created } = await publish(agent, parsed.data.definition, parsed.data.note, createdBy);
     if (created) {
       logger.info({ agentId: agent.id, version: row.version, createdBy }, "agent definition published");
+      await recordAudit({
+        companyId: agent.companyId,
+        actor,
+        action: "agent_definition.published",
+        target: { type: "agent", id: agent.id, label: agent.name },
+        detail: { key: agent.key, version: row.version, note: row.note },
+        req,
+      });
     }
     res.status(created ? 201 : 200).json({
       key: agent.key,
@@ -166,7 +177,7 @@ agentDefinitionsRouter.put("/agent/definitions/:key", requireApiKey("agents:writ
     if (!agent) {
       return res.status(404).json({ error: "no agent with this key; set the key on an agent first" });
     }
-    await respondToPublish(res, agent, req.body, `apikey:${req.machine!.apiKeyId}`);
+    await respondToPublish(req, res, agent, req.body, `apikey:${req.machine!.apiKeyId}`, apiKeyActor(req));
   } catch (err) {
     logger.error({ err, key: param(req.params.key) }, "failed to publish agent definition");
     res.status(500).json({ error: "failed to publish agent definition" });
@@ -234,7 +245,7 @@ agentDefinitionsRouter.post("/agents/:id/definition", requireRole("admin"), asyn
     if (!agent) {
       return res.status(404).json({ error: "agent not found" });
     }
-    await respondToPublish(res, agent, req.body, `user:${req.auth!.user.id}`);
+    await respondToPublish(req, res, agent, req.body, `user:${req.auth!.user.id}`, userActor(req));
   } catch (err) {
     logger.error({ err, agentId: req.params.id }, "failed to publish agent definition");
     res.status(500).json({ error: "failed to publish agent definition" });
@@ -262,6 +273,16 @@ agentDefinitionsRouter.post("/agents/:id/definition/activate", requireRole("admi
       { agentId: agent.id, version: row.version, userId: req.auth!.user.id },
       "agent definition version activated",
     );
+    if (agent.activeDefinitionVersion !== row.version) {
+      await recordAudit({
+        companyId: agent.companyId,
+        actor: userActor(req),
+        action: "agent_definition.activated",
+        target: { type: "agent", id: agent.id, label: agent.name },
+        detail: { key: agent.key, version: row.version, from: agent.activeDefinitionVersion },
+        req,
+      });
+    }
     res.json({ key: agent.key, ...versionSummary(row, row.version) });
   } catch (err) {
     logger.error({ err, agentId: req.params.id }, "failed to activate agent definition version");
@@ -289,6 +310,16 @@ agentDefinitionsRouter.patch("/agents/:id", requireRole("admin"), async (req, re
       }
     }
     const updated = await prisma.agent.update({ where: { id: agent.id }, data: { key: parsed.data.key } });
+    if (updated.key !== agent.key) {
+      await recordAudit({
+        companyId: agent.companyId,
+        actor: userActor(req),
+        action: "agent.key_set",
+        target: { type: "agent", id: agent.id, label: agent.name },
+        detail: { from: agent.key, to: updated.key },
+        req,
+      });
+    }
     res.json({ id: updated.id, name: updated.name, key: updated.key });
   } catch (err) {
     if (isUniqueViolation(err)) {

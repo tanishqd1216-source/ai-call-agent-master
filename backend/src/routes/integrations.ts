@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { prisma } from "../lib/prisma.js";
 import { logger } from "../lib/logger.js";
+import { recordAudit, userActor } from "../lib/audit.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { requireRole } from "../middleware/requireRole.js";
 import { requireApiKey } from "../middleware/requireApiKey.js";
@@ -59,6 +60,13 @@ integrationsRouter.post("/integrations", adminOnly, async (req, res) => {
         authToken: authToken ? encrypt(authToken) : null,
       },
     });
+    await recordAudit({
+      companyId: integration.companyId,
+      actor: userActor(req),
+      action: "integration.created",
+      target: { type: "integration", id: integration.id, label: integration.name },
+      req,
+    });
     res.status(201).json(serialize(integration));
   } catch (err) {
     logger.error({ err }, "failed to create integration");
@@ -85,6 +93,15 @@ integrationsRouter.patch("/integrations/:id", adminOnly, async (req, res) => {
         ...(authToken !== undefined ? { authToken: authToken ? encrypt(authToken) : null } : {}),
       },
     });
+    await recordAudit({
+      companyId: integration.companyId,
+      actor: userActor(req),
+      action: "integration.updated",
+      target: { type: "integration", id: integration.id, label: integration.name },
+      // Which settings changed, never their values: one of them is a credential.
+      detail: { changed: Object.keys(parsed.data) },
+      req,
+    });
     res.json(serialize(integration));
   } catch (err) {
     logger.error({ err, integrationId: id }, "failed to update integration");
@@ -100,6 +117,13 @@ integrationsRouter.delete("/integrations/:id", adminOnly, async (req, res) => {
       return res.status(404).json({ error: "integration not found" });
     }
     await prisma.integration.delete({ where: { id } });
+    await recordAudit({
+      companyId: existing.companyId,
+      actor: userActor(req),
+      action: "integration.deleted",
+      target: { type: "integration", id: existing.id, label: existing.name },
+      req,
+    });
     res.status(204).end();
   } catch (err) {
     logger.error({ err, integrationId: id }, "failed to delete integration");

@@ -11,6 +11,7 @@ declare global {
       // Set by requireApiKey: the voice agent process acting for one company.
       machine?: {
         apiKeyId: string;
+        apiKeyName: string;
         companyId: string;
       };
     }

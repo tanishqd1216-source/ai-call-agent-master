@@ -3,6 +3,7 @@ import { PrismaClient } from "../generated/prisma/client.js";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { hashPassword } from "../src/lib/passwords.js";
 import { generateApiKey } from "../src/lib/apiKeys.js";
+import { DEFAULT_DEPARTMENTS } from "../src/lib/companyDefaults.js";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
@@ -29,33 +30,8 @@ async function main() {
     },
   });
 
-  const departments: {
-    slug: string;
-    name: string;
-    sortOrder: number;
-    agents: { name: string; launchUrl?: string; key?: string }[];
-  }[] = [
-    { slug: "sales", name: "Sales", sortOrder: 0, agents: [{ name: "Inbound Sales Agent", key: "vetic_sales" }] },
-    { slug: "hr", name: "HR", sortOrder: 1, agents: [{ name: "HR Helpdesk Agent", key: "vetic_hr" }] },
-    {
-      slug: "customer-support",
-      name: "Customer Support",
-      sortOrder: 2,
-      agents: [
-        // `key` is how the voice agent runtime finds this agent's definition.
-        { name: "Inbound Agent", launchUrl: "/inbound", key: "vetic_inbound" },
-        { name: "Outbound Agent", launchUrl: "/outbound", key: "vetic_outbound" },
-      ],
-    },
-    { slug: "marketing", name: "Marketing", sortOrder: 3, agents: [{ name: "Campaign Agent" }] },
-    {
-      slug: "billing-collections",
-      name: "Billing & Collections",
-      sortOrder: 4,
-      agents: [{ name: "Collections Agent", key: "vetic_collections" }],
-    },
-    { slug: "onboarding", name: "Onboarding", sortOrder: 5, agents: [{ name: "Onboarding Agent", key: "vetic_onboarding" }] },
-  ];
+  // The same departments and agents a newly created company starts with.
+  const departments = DEFAULT_DEPARTMENTS;
 
   for (const dept of departments) {
     const department = await prisma.department.upsert({
