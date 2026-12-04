@@ -40,6 +40,11 @@ describe("agentDefinitionSchema", () => {
     expect(agentDefinitionSchema.safeParse(inbound).success).toBe(true);
   });
 
+  it("accepts an agent that books appointments through the booking tool", () => {
+    const booking = sampleDefinition({ tools: ["book_appointment", "end_call"] });
+    expect(agentDefinitionSchema.safeParse(booking).success).toBe(true);
+  });
+
   it.each([
     ["an unknown field", { voice: "priya" }],
     ["an unknown nested field", { stt: { prompt: "x", accent: "en" } }],

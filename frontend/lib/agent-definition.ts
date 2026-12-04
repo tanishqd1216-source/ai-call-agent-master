@@ -135,6 +135,12 @@ export const AGENT_TOOLS: AgentToolInfo[] = [
     description: "Looks up policies, pricing and services before the agent says it does not know.",
   },
   {
+    name: "book_appointment",
+    label: "Book an appointment",
+    description:
+      "Books one specific time on one day. Refuses a window such as “between 6 and 9 PM”, and keeps the call open until the booking is finished.",
+  },
+  {
     name: "lookup_customer",
     label: "Look up the caller by mobile number",
     description: "Finds the caller's record from the number they say. Needs “looked up during the call”.",

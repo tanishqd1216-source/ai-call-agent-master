@@ -10,6 +10,7 @@ import { z } from "zod";
 // Fields the runtime has defaults for stay optional and are stored as sent.
 
 export const AGENT_TOOLS = [
+  "book_appointment",
   "end_call",
   "lookup_customer",
   "report_dashboard_state",
