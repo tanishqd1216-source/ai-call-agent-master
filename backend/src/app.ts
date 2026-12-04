@@ -12,6 +12,9 @@ import { agentDefinitionsRouter } from "./routes/agentDefinitions.js";
 import { simulationsRouter } from "./routes/simulations.js";
 import { reviewsRouter } from "./routes/reviews.js";
 import { insightsRouter } from "./routes/insights.js";
+import { usersRouter } from "./routes/users.js";
+import { auditRouter } from "./routes/audit.js";
+import { platformRouter } from "./routes/platform.js";
 
 const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? "")
   .split(",")
@@ -46,6 +49,9 @@ export function createApp() {
   app.use("/api", simulationsRouter);
   app.use("/api", reviewsRouter);
   app.use("/api", insightsRouter);
+  app.use("/api", usersRouter);
+  app.use("/api", auditRouter);
+  app.use("/api", platformRouter);
 
   app.use(
     (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

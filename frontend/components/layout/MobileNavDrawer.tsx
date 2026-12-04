@@ -204,6 +204,47 @@ export function MobileNavDrawer({
                 Integrations
               </Link>
 
+              {session?.platformAdmin && (
+                <Link
+                  href="/platform"
+                  className={cn(
+                    "block rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                    pathname === "/platform"
+                      ? "bg-sidebar-accent text-sidebar-foreground"
+                      : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                  )}
+                >
+                  Companies
+                </Link>
+              )}
+
+              {session?.user.role === "admin" && (
+                <>
+                  <Link
+                    href="/erp/people"
+                    className={cn(
+                      "block rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                      pathname === "/erp/people"
+                        ? "bg-sidebar-accent text-sidebar-foreground"
+                        : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                    )}
+                  >
+                    People
+                  </Link>
+                  <Link
+                    href="/erp/audit"
+                    className={cn(
+                      "block rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                      pathname === "/erp/audit"
+                        ? "bg-sidebar-accent text-sidebar-foreground"
+                        : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                    )}
+                  >
+                    Audit log
+                  </Link>
+                </>
+              )}
+
               <div className="my-3 h-px bg-sidebar-border" />
             </>
           )}

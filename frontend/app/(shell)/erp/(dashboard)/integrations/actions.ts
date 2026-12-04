@@ -87,7 +87,7 @@ export async function createApiKeyAction(
   if (!name) return { error: "Give the key a name." };
 
   try {
-    const created = await createApiKey(token, name);
+    const created = await createApiKey(token, name, formData.get("canPublish") === "on");
     revalidatePath(PAGE);
     return { key: created.key, name: created.name };
   } catch (err) {

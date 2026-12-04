@@ -82,17 +82,20 @@ model Company {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  users        User[]
-  integrations Integration[]
-  calls        Call[]
-  departments  Department[]
-  agents       Agent[]
-  apiKeys      ApiKey[]
+  users                   User[]
+  integrations            Integration[]
+  calls                   Call[]
+  departments             Department[]
+  agents                  Agent[]
+  apiKeys                 ApiKey[]
   agentDefinitionVersions AgentDefinitionVersion[]
   simulationRuns          SimulationRun[]
   simulationRunner        SimulationRunner?
   callReviews             CallReview[]
   callReviewer            CallReviewer?
+  auditLogs               AuditLog[]
+  invites                 UserInvite[]
+  actingSessions          Session[]                @relation("SessionActingCompany")
 
   @@index([name])
 }
@@ -106,15 +109,18 @@ enum Role {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  passwordHash String
-  name         String?
-  role         Role     @default(operator)
-  company      Company  @relation(fields: [companyId], references: [id])
-  companyId    String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id            String   @id @default(cuid())
+  email         String   @unique
+  passwordHash  String
+  name          String?
+  role          Role     @default(operator)
+  company       Company  @relation(fields: [companyId], references: [id])
+  companyId     String
+  // Works for the platform itself and may open any company on it, acting as
+  // that company's admin. Set by the seed or by hand, never through an invite.
+  platformAdmin Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   sessions Session[]
 
@@ -122,12 +128,16 @@ model User {
 }
 
 model Session {
-  id        String   @id @default(cuid())
-  token     String   @unique
-  user      User     @relation(fields: [userId], references: [id])
-  userId    String
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+  id              String   @id @default(cuid())
+  token           String   @unique
+  user            User     @relation(fields: [userId], references: [id])
+  userId          String
+  // The company a platform admin has opened in this session. Null means their
+  // own. Ignored for anyone who is not a platform admin.
+  actingCompany   Company? @relation("SessionActingCompany", fields: [actingCompanyId], references: [id], onDelete: SetNull)
+  actingCompanyId String?
+  expiresAt       DateTime
+  createdAt       DateTime @default(now())
 
   @@index([userId])
   @@index([expiresAt])
@@ -151,23 +161,23 @@ model Department {
 }
 
 model Agent {
-  id           String     @id @default(cuid())
-  name         String
-  description  String?
-  launchUrl    String?
-  sortOrder    Int        @default(0)
+  id                      String     @id @default(cuid())
+  name                    String
+  description             String?
+  launchUrl               String?
+  sortOrder               Int        @default(0)
   // Stable identifier the voice agent runtime loads this agent's definition
   // by, e.g. "vetic_outbound". Null while the agent is only a name.
-  key          String?
+  key                     String?
   // The AgentDefinitionVersion.version that calls run. Null until one is
   // published; the runtime then uses the definition built into its own code.
   activeDefinitionVersion Int?
-  department   Department @relation(fields: [departmentId], references: [id])
-  departmentId String
-  company      Company    @relation(fields: [companyId], references: [id])
-  companyId    String
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  department              Department @relation(fields: [departmentId], references: [id])
+  departmentId            String
+  company                 Company    @relation(fields: [companyId], references: [id])
+  companyId               String
+  createdAt               DateTime   @default(now())
+  updatedAt               DateTime   @updatedAt
 
   definitionVersions AgentDefinitionVersion[]
   simulationRuns     SimulationRun[]
@@ -348,4 +358,59 @@ model CallReviewer {
   company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   companyId  String   @id
   lastSeenAt DateTime
+}
+
+// --- Enterprise controls: audit log, user invites, rate limits ---
+
+// Who did what, kept per company. Written by src/lib/audit.ts; never updated.
+model AuditLog {
+  id          String   @id @default(cuid())
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companyId   String
+  actorType   String // user | api_key | platform
+  actorId     String?
+  // The actor's email or key name when it happened, so the entry still reads
+  // after the user or key is gone.
+  actorLabel  String?
+  action      String // e.g. "auth.login", "api_key.created"
+  targetType  String?
+  targetId    String?
+  targetLabel String?
+  detail      Json?
+  ip          String?
+  createdAt   DateTime @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([companyId, action])
+}
+
+// An invitation for one email address to join a company with a role. The
+// link carries a token; only its SHA-256 is stored.
+model UserInvite {
+  id             String    @id @default(cuid())
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companyId      String
+  email          String
+  role           Role
+  tokenHash      String    @unique
+  invitedByLabel String? // who created it: an admin's email, or "platform"
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([email])
+}
+
+// One counter per rate-limited key per time window (src/lib/rateLimit.ts).
+// Kept in the database because the backend runs as serverless functions that
+// share no memory.
+model RateLimitBucket {
+  key         String
+  windowStart DateTime
+  count       Int      @default(0)
+
+  @@id([key, windowStart])
+  @@index([windowStart])
 }

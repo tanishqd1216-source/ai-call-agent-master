@@ -40,11 +40,19 @@ export function Sidebar({
         </Link>
 
         <div className="flex-1 overflow-y-auto px-3 py-4">
-          <SidebarNav departments={departments} />
+          <SidebarNav
+            departments={departments}
+            isAdmin={session?.user.role === "admin"}
+            isPlatformAdmin={session?.platformAdmin ?? false}
+          />
         </div>
 
         {session && (
-          <div className="border-t border-sidebar-border p-4 shrink-0">
+          <div className="border-t border-sidebar-border p-4 shrink-0 flex flex-col gap-3">
+            <div className="min-w-0 text-xs text-muted-foreground">
+              <div className="truncate font-medium text-sidebar-foreground">{session.company.name}</div>
+              <div className="truncate">{session.user.email}</div>
+            </div>
             <form action={logoutAction}>
               <button
                 type="submit"

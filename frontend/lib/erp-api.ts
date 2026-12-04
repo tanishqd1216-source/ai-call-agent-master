@@ -6,8 +6,19 @@ export type ErpUser = { id: string; email: string; name: string | null; role: Er
 export type ErpCompany = { id: string; name: string };
 
 export type LoginResult =
-  | { ok: true; token: string; user: ErpUser; company: ErpCompany }
+  | { ok: true; token: string; user: ErpUser; company: ErpCompany; platformAdmin: boolean }
   | { ok: false; error: string };
+
+// Who a session is. `company` is the company it is working in right now. For
+// a platform admin who has opened another company that is the opened one, and
+// `homeCompany` is still their own.
+export type Me = {
+  user: ErpUser;
+  company: ErpCompany;
+  homeCompany: ErpCompany;
+  platformAdmin: boolean;
+  actingAsPlatformAdmin: boolean;
+};
 
 export type Department = {
   id: string;
@@ -47,18 +58,23 @@ export async function login(email: string, password: string): Promise<LoginResul
   if (!res.ok) {
     return { ok: false, error: data.error ?? "Invalid email or password." };
   }
-  return { ok: true, token: data.token, user: data.user, company: data.company };
+  return { ok: true, token: data.token, user: data.user, company: data.company, platformAdmin: Boolean(data.platformAdmin) };
 }
 
-export async function getMe(
-  token: string,
-): Promise<{ user: ErpUser; company: ErpCompany } | null> {
+export async function getMe(token: string): Promise<Me | null> {
   const res = await fetch(`${apiBaseUrl()}/api/auth/me`, {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
   });
   if (!res.ok) return null;
-  return res.json();
+  const data = await res.json();
+  return {
+    user: data.user,
+    company: data.company,
+    homeCompany: data.homeCompany ?? data.company,
+    platformAdmin: Boolean(data.platformAdmin),
+    actingAsPlatformAdmin: Boolean(data.actingAsPlatformAdmin),
+  };
 }
 
 export async function logout(token: string): Promise<void> {
@@ -207,15 +223,23 @@ export async function listApiKeys(token: string): Promise<ApiKey[]> {
   return res.json();
 }
 
+// What a key gets when no permissions are asked for; the backend's own default.
+const STANDARD_API_KEY_SCOPES = ["events:write", "integrations:read", "agents:read", "simulations:run", "calls:review"];
+
 // The returned `key` is the only time the plaintext is ever available.
 export async function createApiKey(
   token: string,
   name: string,
+  // Adds agents:write to the standard permissions, for tools/sync_agent_definitions.py.
+  canPublishDefinitions = false,
 ): Promise<ApiKey & { key: string }> {
   const res = await fetch(`${apiBaseUrl()}/api/api-keys`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({
+      name,
+      ...(canPublishDefinitions ? { scopes: [...STANDARD_API_KEY_SCOPES, "agents:write"] } : {}),
+    }),
     cache: "no-store",
   });
   if (!res.ok) throw new ApiError(res.status, `Failed to create API key (${res.status})`);
@@ -435,4 +459,209 @@ export async function cancelSimulation(token: string, runId: string): Promise<vo
   if (!res.ok && res.status !== 409) {
     throw new ApiError(res.status, `Failed to stop the test run (${res.status})`);
   }
+}
+
+// ── People, invites, audit log and company creation ─────────────────────────────
+
+export type Person = { id: string; email: string; name: string | null; role: ErpRole; createdAt: string };
+
+export type Invite = {
+  id: string;
+  email: string;
+  role: ErpRole;
+  status: "pending" | "expired" | "accepted" | "revoked";
+  invitedBy: string | null;
+  expiresAt: string;
+  createdAt: string;
+};
+
+// The server's own explanation, when it gave one.
+async function errorMessage(res: Response, fallback: string): Promise<string> {
+  try {
+    const data = await res.json();
+    return typeof data?.error === "string" ? data.error : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function authed(token: string, json = false): Record<string, string> {
+  return { Authorization: `Bearer ${token}`, ...(json ? { "Content-Type": "application/json" } : {}) };
+}
+
+export async function listPeople(token: string): Promise<{ users: Person[]; invites: Invite[] }> {
+  const res = await fetch(`${apiBaseUrl()}/api/users`, { headers: authed(token), cache: "no-store" });
+  if (!res.ok) throw new ApiError(res.status, `Failed to load people (${res.status})`);
+  return res.json();
+}
+
+// The returned `token` is the only time the invite link can be built.
+export async function createInvite(
+  token: string,
+  email: string,
+  role: ErpRole,
+): Promise<{ invite: Invite; token: string }> {
+  const res = await fetch(`${apiBaseUrl()}/api/invites`, {
+    method: "POST",
+    headers: authed(token, true),
+    body: JSON.stringify({ email, role }),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new ApiError(res.status, await errorMessage(res, "Could not create the invite."));
+  return res.json();
+}
+
+export async function revokeInvite(token: string, id: string): Promise<void> {
+  const res = await fetch(`${apiBaseUrl()}/api/invites/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: authed(token),
+    cache: "no-store",
+  });
+  if (!res.ok && res.status !== 404) throw new ApiError(res.status, `Failed to revoke invite (${res.status})`);
+}
+
+export async function changeRole(token: string, userId: string, role: ErpRole): Promise<void> {
+  const res = await fetch(`${apiBaseUrl()}/api/users/${encodeURIComponent(userId)}`, {
+    method: "PATCH",
+    headers: authed(token, true),
+    body: JSON.stringify({ role }),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new ApiError(res.status, await errorMessage(res, "Could not change the role."));
+}
+
+export async function removePerson(token: string, userId: string): Promise<void> {
+  const res = await fetch(`${apiBaseUrl()}/api/users/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+    headers: authed(token),
+    cache: "no-store",
+  });
+  if (!res.ok && res.status !== 404) {
+    throw new ApiError(res.status, await errorMessage(res, "Could not remove this person."));
+  }
+}
+
+export type InviteLookup = { email: string; role: ErpRole; companyName: string; expiresAt: string };
+
+// Null when the link is wrong, used, revoked or expired. The server does not say which.
+export async function lookupInvite(inviteToken: string): Promise<InviteLookup | null | "rate_limited"> {
+  const res = await fetch(`${apiBaseUrl()}/api/invites/lookup/${encodeURIComponent(inviteToken)}`, {
+    cache: "no-store",
+  });
+  if (res.status === 429) return "rate_limited";
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function acceptInvite(inviteToken: string, name: string, password: string): Promise<LoginResult> {
+  const res = await fetch(`${apiBaseUrl()}/api/invites/accept`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token: inviteToken, password, ...(name ? { name } : {}) }),
+    cache: "no-store",
+  });
+  if (!res.ok) return { ok: false, error: await errorMessage(res, "Could not accept the invite.") };
+  const data = await res.json();
+  // Nobody becomes a platform admin through an invite.
+  return { ok: true, token: data.token, user: data.user, company: data.company, platformAdmin: false };
+}
+
+export type AuditEntry = {
+  id: string;
+  at: string;
+  action: string;
+  actor: { type: "user" | "api_key" | "platform"; id: string | null; label: string | null };
+  target: { type: string; id: string | null; label: string | null } | null;
+  detail: Record<string, unknown> | null;
+  ip: string | null;
+};
+
+export async function listAudit(
+  token: string,
+  options: { action?: string; before?: string; limit?: number } = {},
+): Promise<{ entries: AuditEntry[]; nextBefore: string | null }> {
+  const query = new URLSearchParams();
+  if (options.action) query.set("action", options.action);
+  if (options.before) query.set("before", options.before);
+  if (options.limit) query.set("limit", String(options.limit));
+  const res = await fetch(`${apiBaseUrl()}/api/audit?${query}`, { headers: authed(token), cache: "no-store" });
+  if (!res.ok) throw new ApiError(res.status, `Failed to load the audit log (${res.status})`);
+  return res.json();
+}
+
+export type CreatedCompany = {
+  company: ErpCompany;
+  invite: { email: string; role: ErpRole; expiresAt: string };
+  token: string;
+};
+
+// Needs the platform secret, which is typed in for each use and never stored.
+export async function createCompany(
+  platformSecret: string,
+  name: string,
+  adminEmail: string,
+): Promise<{ ok: true; created: CreatedCompany } | { ok: false; status: number; error: string }> {
+  const res = await fetch(`${apiBaseUrl()}/api/platform/companies`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Platform-Secret": platformSecret },
+    body: JSON.stringify({ name, adminEmail }),
+    cache: "no-store",
+  });
+  if (!res.ok) return { ok: false, status: res.status, error: await errorMessage(res, "Could not create the company.") };
+  return { ok: true, created: await res.json() };
+}
+
+// ── For a platform admin: every company on the platform ────────────────────────
+
+export type PlatformCompany = {
+  id: string;
+  name: string;
+  createdAt: string;
+  people: number;
+  calls: number;
+  agents: number;
+};
+
+export type PlatformCompanies = {
+  // The company the session is working in right now, and the admin's own.
+  currentCompanyId: string;
+  homeCompanyId: string;
+  companies: PlatformCompany[];
+};
+
+// Null when the signed-in person is not a platform admin: to them the list
+// does not exist.
+export async function listCompanies(token: string): Promise<PlatformCompanies | null> {
+  const res = await fetch(`${apiBaseUrl()}/api/platform/companies`, { headers: authed(token), cache: "no-store" });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new ApiError(res.status, `Failed to load companies (${res.status})`);
+  return res.json();
+}
+
+// Opens a company in this session, so every page shows that company and the
+// platform admin works in it as its admin. `null` goes back to their own.
+export async function openCompany(token: string, companyId: string | null): Promise<void> {
+  const res = await fetch(`${apiBaseUrl()}/api/platform/open`, {
+    method: "POST",
+    headers: authed(token, true),
+    body: JSON.stringify({ companyId }),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new ApiError(res.status, await errorMessage(res, "Could not open the company."));
+}
+
+// The same as createCompany, for a signed-in platform admin: no secret needed.
+export async function createCompanyAsPlatformAdmin(
+  token: string,
+  name: string,
+  adminEmail: string,
+): Promise<{ ok: true; created: CreatedCompany } | { ok: false; status: number; error: string }> {
+  const res = await fetch(`${apiBaseUrl()}/api/platform/companies`, {
+    method: "POST",
+    headers: authed(token, true),
+    body: JSON.stringify({ name, adminEmail }),
+    cache: "no-store",
+  });
+  if (!res.ok) return { ok: false, status: res.status, error: await errorMessage(res, "Could not create the company.") };
+  return { ok: true, created: await res.json() };
 }

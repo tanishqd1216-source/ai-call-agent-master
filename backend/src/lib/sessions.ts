@@ -13,10 +13,15 @@ export async function createSession(userId: string): Promise<{ token: string; ex
 export async function getSessionByToken(token: string) {
   const session = await prisma.session.findUnique({
     where: { token },
-    include: { user: { include: { company: true } } },
+    include: { user: { include: { company: true } }, actingCompany: true },
   });
   if (!session || session.expiresAt < new Date()) return null;
   return session;
+}
+
+// Which company a platform admin has open in this session; null is their own.
+export async function setActingCompany(token: string, companyId: string | null): Promise<void> {
+  await prisma.session.updateMany({ where: { token }, data: { actingCompanyId: companyId } });
 }
 
 export async function deleteSession(token: string): Promise<void> {

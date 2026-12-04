@@ -15,6 +15,20 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     return;
   }
 
-  req.auth = { user: session.user, company: session.user.company };
+  const { user } = session;
+  // Only a platform admin can be somewhere other than their own company, and
+  // there they act as that company's admin.
+  const opened =
+    user.platformAdmin && session.actingCompany && session.actingCompany.id !== user.companyId
+      ? session.actingCompany
+      : null;
+  req.auth = {
+    user: opened ? { ...user, role: "admin", companyId: opened.id } : user,
+    company: opened ?? user.company,
+    homeCompany: user.company,
+    platformAdmin: user.platformAdmin,
+    actingAsPlatformAdmin: Boolean(opened),
+    sessionToken: token,
+  };
   next();
 }

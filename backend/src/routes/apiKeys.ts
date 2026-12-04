@@ -5,6 +5,7 @@ import { requireAuth } from "../middleware/requireAuth.js";
 import { requireRole } from "../middleware/requireRole.js";
 import { generateApiKey } from "../lib/apiKeys.js";
 import { createApiKeySchema } from "../lib/schemas.js";
+import { recordAudit, userActor } from "../lib/audit.js";
 
 export const apiKeysRouter = Router();
 
@@ -60,6 +61,14 @@ apiKeysRouter.post("/api-keys", async (req, res) => {
       },
     });
     logger.info({ apiKeyId: created.id, userId: req.auth!.user.id }, "api key created");
+    await recordAudit({
+      companyId: created.companyId,
+      actor: userActor(req),
+      action: "api_key.created",
+      target: { type: "api_key", id: created.id, label: created.name },
+      detail: { scopes: created.scopes },
+      req,
+    });
     // The only response that ever contains the plaintext key.
     res.status(201).json({ ...serialize(created), key });
   } catch (err) {
@@ -72,14 +81,23 @@ apiKeysRouter.post("/api-keys", async (req, res) => {
 apiKeysRouter.delete("/api-keys/:id", async (req, res) => {
   const id = String(req.params.id);
   try {
-    const result = await prisma.apiKey.updateMany({
+    const existing = await prisma.apiKey.findFirst({
       where: { id, companyId: req.auth!.company.id, revokedAt: null },
-      data: { revokedAt: new Date() },
     });
-    if (result.count === 0) {
+    const result = existing
+      ? await prisma.apiKey.updateMany({ where: { id: existing.id, revokedAt: null }, data: { revokedAt: new Date() } })
+      : { count: 0 };
+    if (!existing || result.count === 0) {
       return res.status(404).json({ error: "api key not found" });
     }
     logger.info({ apiKeyId: id, userId: req.auth!.user.id }, "api key revoked");
+    await recordAudit({
+      companyId: existing.companyId,
+      actor: userActor(req),
+      action: "api_key.revoked",
+      target: { type: "api_key", id: existing.id, label: existing.name },
+      req,
+    });
     res.status(204).end();
   } catch (err) {
     logger.error({ err, apiKeyId: id }, "failed to revoke api key");

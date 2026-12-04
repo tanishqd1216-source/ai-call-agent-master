@@ -3,12 +3,18 @@ import { PrismaClient } from "../generated/prisma/client.js";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { hashPassword } from "../src/lib/passwords.js";
 import { generateApiKey } from "../src/lib/apiKeys.js";
+import { DEFAULT_DEPARTMENTS } from "../src/lib/companyDefaults.js";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
 
 const TEST_EMAIL = "operator@vetic.in";
 const TEST_PASSWORD = "ChangeMe123!";
+// The platform operator's own company, and its admin: the one login that can
+// open every company on the platform. Starts with the same password as the
+// test login above. Change both before anyone else can reach the site.
+const PLATFORM_COMPANY = "Meridian";
+const PLATFORM_ADMIN_EMAIL = "admin@meridian";
 
 async function main() {
   const company = await prisma.company.upsert({
@@ -29,33 +35,27 @@ async function main() {
     },
   });
 
-  const departments: {
-    slug: string;
-    name: string;
-    sortOrder: number;
-    agents: { name: string; launchUrl?: string; key?: string }[];
-  }[] = [
-    { slug: "sales", name: "Sales", sortOrder: 0, agents: [{ name: "Inbound Sales Agent" }] },
-    { slug: "hr", name: "HR", sortOrder: 1, agents: [{ name: "HR Helpdesk Agent" }] },
-    {
-      slug: "customer-support",
-      name: "Customer Support",
-      sortOrder: 2,
-      agents: [
-        // `key` is how the voice agent runtime finds this agent's definition.
-        { name: "Inbound Agent", launchUrl: "/inbound", key: "vetic_inbound" },
-        { name: "Outbound Agent", launchUrl: "/outbound", key: "vetic_outbound" },
-      ],
+  const platformCompany = await prisma.company.upsert({
+    where: { name: PLATFORM_COMPANY },
+    update: {},
+    create: { name: PLATFORM_COMPANY },
+  });
+  await prisma.user.upsert({
+    where: { email: PLATFORM_ADMIN_EMAIL },
+    // An existing account keeps its password; it is only made a platform admin.
+    update: { platformAdmin: true },
+    create: {
+      email: PLATFORM_ADMIN_EMAIL,
+      passwordHash: await hashPassword(TEST_PASSWORD),
+      name: "Meridian admin",
+      role: "admin",
+      companyId: platformCompany.id,
+      platformAdmin: true,
     },
-    { slug: "marketing", name: "Marketing", sortOrder: 3, agents: [{ name: "Campaign Agent" }] },
-    {
-      slug: "billing-collections",
-      name: "Billing & Collections",
-      sortOrder: 4,
-      agents: [{ name: "Collections Agent" }],
-    },
-    { slug: "onboarding", name: "Onboarding", sortOrder: 5, agents: [{ name: "Onboarding Agent" }] },
-  ];
+  });
+
+  // The same departments and agents a newly created company starts with.
+  const departments = DEFAULT_DEPARTMENTS;
 
   for (const dept of departments) {
     const department = await prisma.department.upsert({
@@ -119,6 +119,7 @@ async function main() {
   console.log("Seed complete.");
   console.log(`Company: ${company.name}`);
   console.log(`Test login -> email: ${TEST_EMAIL}  password: ${TEST_PASSWORD}`);
+  console.log(`Platform admin -> email: ${PLATFORM_ADMIN_EMAIL}  (same password unless it already existed)`);
 }
 
 main()

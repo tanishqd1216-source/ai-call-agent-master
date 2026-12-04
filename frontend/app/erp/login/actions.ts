@@ -23,5 +23,6 @@ export async function loginAction(
   }
 
   await setSessionCookie(result.token);
-  redirect("/erp");
+  // The Meridian admin starts at the list of companies.
+  redirect(result.platformAdmin ? "/platform" : "/erp");
 }

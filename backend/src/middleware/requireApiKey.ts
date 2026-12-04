@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
 import { logger } from "../lib/logger.js";
 import { hashApiKey, type ApiKeyScope } from "../lib/apiKeys.js";
+import { LIMITS, hit } from "../lib/rateLimit.js";
 
 const LAST_USED_WRITE_INTERVAL_MS = 60_000;
 
@@ -34,7 +35,18 @@ export function requireApiKey(scope: ApiKeyScope) {
           .catch((err) => logger.warn({ err }, "failed to record api key use"));
       }
 
-      req.machine = { apiKeyId: apiKey.id, companyId: apiKey.companyId };
+      // One budget per key across every machine route, so a runaway or stolen
+      // key is slowed down whatever it is calling.
+      const budget = await hit(LIMITS.apiKeyPerMinute(), apiKey.id);
+      if (!budget.allowed) {
+        res
+          .status(429)
+          .set("Retry-After", String(budget.retryAfterSeconds))
+          .json({ error: "rate limit exceeded for this api key" });
+        return;
+      }
+
+      req.machine = { apiKeyId: apiKey.id, apiKeyName: apiKey.name, companyId: apiKey.companyId };
       next();
     } catch (err) {
       logger.error({ err }, "api key lookup failed");

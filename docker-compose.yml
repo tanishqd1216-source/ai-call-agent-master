@@ -59,6 +59,8 @@ services:
       INTEGRATIONS_ENCRYPTION_KEY: ${INTEGRATIONS_ENCRYPTION_KEY:?set INTEGRATIONS_ENCRYPTION_KEY in .env}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Empty means company creation is switched off.
+      PLATFORM_ADMIN_SECRET: ${PLATFORM_ADMIN_SECRET:-}
     ports:
       - "${BACKEND_PORT:-4000}:4000"
 

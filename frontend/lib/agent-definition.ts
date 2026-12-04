@@ -154,7 +154,14 @@ export const AGENT_TOOLS: AgentToolInfo[] = [
 // Agents whose definition is built into the voice agent's code. Before one of
 // these has a published version, the real prompt exists only there, so the
 // Studio must not offer to start it from a blank template.
-export const BUILT_IN_AGENT_KEYS: readonly string[] = ["vetic_inbound", "vetic_outbound"];
+export const BUILT_IN_AGENT_KEYS: readonly string[] = [
+  "vetic_inbound",
+  "vetic_outbound",
+  "vetic_sales",
+  "vetic_collections",
+  "vetic_onboarding",
+  "vetic_hr",
+];
 
 // A starting point for an agent that has no definition anywhere yet.
 export function templateDefinition(key: string, name: string): FullAgentDefinition {
