@@ -27,9 +27,11 @@ The persistence + observability layer for the [Vetic voice agent](https://github
 | **Auth** | `/` (login), `POST /api/auth/*` | Real bcrypt + opaque-session auth (not a stub). Users have a role: `admin` (manages integrations and API keys), `operator`, `viewer`. The schema is multi-tenant and every query is company-scoped, but nothing exposes provisioning a company or user yet; `prisma/seed.ts` creates one demo tenant with one admin. |
 | **Marketing site** | `/capabilities/*`, `/industries/*`, `/use-cases/*`, `/developers/*`, `/book-demo`, etc. | Public, unauthenticated. Shows hardcoded stats and sample testimonials that are not computed from real data. Every page carries a visible note saying they are illustrative (`components/marketing/IllustrativeNote.tsx`); replace them with computed figures before dropping the note. |
 
-## Eval tracking has moved
+## Where evaluation lives
 
-This dashboard used to have its own `/evals` section (Prisma models `PromptVersion`/`EvalRun`/`EvalResult`, backed by `tests/eval/run_eval.py` in the agent repo POSTing results here). That's been decommissioned — eval runs, historical backfill, and experiment comparison now live in **LangSmith** instead; see the agent repo's `livekit_agent/tests/eval/` for the current harness (`run_langsmith_eval.py`, `langsmith_setup_datasets.py`, `langsmith_backfill.py`) and `CASE_STUDY.md` for the full story of what that harness found.
+Evaluation is part of this dashboard: an automatic review of every call (summary, sentiment, resolved, and a grade per business rule), the Insights page, and test calls in Agent Studio. LangSmith is not used for any of it. The comparison and the reasons are in the agent repo's [`EVAL_TOOLING_DECISION.md`](https://github.com/tanishqd1216-source/vetic-call-analysis/blob/main/EVAL_TOOLING_DECISION.md).
+
+History: this dashboard used to have a different `/evals` section (Prisma models `PromptVersion`/`EvalRun`/`EvalResult`, backed by `tests/eval/run_eval.py` in the agent repo POSTing results here). That was retired in September 2026, when golden-set runs, the historical backfill and experiment comparison moved to LangSmith (`run_langsmith_eval.py`, `langsmith_setup_datasets.py`, `langsmith_backfill.py` in the agent repo's `livekit_agent/tests/eval/`). Those scripts remain as an optional path for golden-set runs only. See the agent repo's `CASE_STUDY.md` for what that harness found.
 
 `backup-before-evals-drop-20260915/` preserves the pre-decommission state — the full raw row data from the three dropped tables, plus copies of every source file that was deleted or edited during the decommission — kept since this repo had no git history to fall back on at the time this happened.
 
