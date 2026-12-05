@@ -98,8 +98,10 @@ export const agentDefinitionSchema = z
     if (mode !== "lookup" && usesLookup) {
       fail("lookup_customer / use_caller_id need customer_context 'lookup'", "customer_context");
     }
-    if (d.tools.includes("report_dashboard_state") !== (d.ops_dashboard ?? false)) {
-      fail("report_dashboard_state and ops_dashboard must be enabled together", "ops_dashboard");
+    // The agent works the call's stage out in code when ops_dashboard is on; the
+    // reporting tool, from before that, still needs it.
+    if (d.tools.includes("report_dashboard_state") && !(d.ops_dashboard ?? false)) {
+      fail("report_dashboard_state needs ops_dashboard", "ops_dashboard");
     }
   });
 

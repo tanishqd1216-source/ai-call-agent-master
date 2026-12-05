@@ -40,6 +40,11 @@ describe("agentDefinitionSchema", () => {
     expect(agentDefinitionSchema.safeParse(inbound).success).toBe(true);
   });
 
+  it("accepts the live dashboard without the reporting tool: the agent works the phase out itself", () => {
+    const tracked = sampleDefinition({ ops_dashboard: true, tools: ["book_appointment", "end_call"] });
+    expect(agentDefinitionSchema.safeParse(tracked).success).toBe(true);
+  });
+
   it("accepts an agent that books appointments through the booking tool", () => {
     const booking = sampleDefinition({ tools: ["book_appointment", "end_call"] });
     expect(agentDefinitionSchema.safeParse(booking).success).toBe(true);
@@ -54,7 +59,6 @@ describe("agentDefinitionSchema", () => {
     ["lookup tools without lookup mode", { tools: ["end_call", "lookup_customer"] }],
     ["lookup mode without lookup tools", { customer_context: "lookup" }],
     ["the dashboard tool without ops_dashboard", { tools: ["end_call", "report_dashboard_state"] }],
-    ["ops_dashboard without its tool", { ops_dashboard: true }],
     ["an empty prompt", { prompt: { base_rules: "  ", call_flow: "x" } }],
     ["an unknown assembler", { prompt: { base_rules: "x", call_flow: "y", assembler: "nope" } }],
     ["a bad direction", { direction: "sideways" }],
