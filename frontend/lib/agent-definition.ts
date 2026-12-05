@@ -153,7 +153,7 @@ export const AGENT_TOOLS: AgentToolInfo[] = [
   {
     name: "report_dashboard_state",
     label: "Report the call's phase",
-    description: "Feeds the live operations dashboard. Goes together with “live operations dashboard”.",
+    description: "Older way: the model reports each phase itself, which adds a model request and slows replies. The live operations dashboard now tracks the phase without it. Needs “live operations dashboard”.",
   },
 ];
 
@@ -411,8 +411,8 @@ export function definitionFromForm(formData: FormData, key: string): ParsedForm 
   if (customerContext !== "lookup" && usesLookup) {
     errors.push("The lookup tools only work when the caller is looked up during the call.");
   }
-  if (tools.includes("report_dashboard_state") !== opsDashboard) {
-    errors.push("“Report the call's phase” and the live operations dashboard must be switched on together.");
+  if (tools.includes("report_dashboard_state") && !opsDashboard) {
+    errors.push("“Report the call's phase” needs the live operations dashboard switched on.");
   }
 
   const required: [string, string][] = [
