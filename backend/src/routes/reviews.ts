@@ -4,6 +4,7 @@ import { prisma } from "../lib/prisma.js";
 import { logger } from "../lib/logger.js";
 import { requireApiKey } from "../middleware/requireApiKey.js";
 import { maskSplitNumbersInCall } from "../lib/transcripts.js";
+import { closeStaleCalls } from "../lib/staleCalls.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 
 export const reviewsRouter = Router();
@@ -72,6 +73,10 @@ reviewsRouter.post("/agent/reviews/claim", async (req, res) => {
       update: { lastSeenAt: new Date(now) },
       create: { companyId, lastSeenAt: new Date(now) },
     });
+
+    // A call whose agent was stopped mid-call is never ended by the agent;
+    // close it here so it is reviewed like any other.
+    await closeStaleCalls(companyId, now);
 
     const needsReview: Prisma.CallWhereInput = {
       companyId,

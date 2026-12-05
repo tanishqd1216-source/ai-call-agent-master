@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { logger } from "../lib/logger.js";
 import { requireAuth } from "../middleware/requireAuth.js";
+import { closeStaleCalls } from "../lib/staleCalls.js";
 
 export const callsRouter = Router();
 
@@ -27,6 +28,9 @@ callsRouter.get("/calls", async (req, res) => {
   const where = { companyId: req.auth!.company.id, direction, category, resolution, status };
 
   try {
+    // Before the list is read, so a call whose agent has gone is not shown
+    // as still in progress.
+    await closeStaleCalls(req.auth!.company.id);
     const [calls, total] = await Promise.all([
       prisma.call.findMany({
         where,
@@ -78,6 +82,7 @@ callsRouter.get("/calls/stats", async (req, res) => {
 
 callsRouter.get("/calls/:callId", async (req, res) => {
   try {
+    await closeStaleCalls(req.auth!.company.id);
     const call = await prisma.call.findFirst({
       where: { callId: req.params.callId, companyId: req.auth!.company.id },
       include: {

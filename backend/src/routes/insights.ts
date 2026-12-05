@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { logger } from "../lib/logger.js";
 import { requireAuth } from "../middleware/requireAuth.js";
+import { closeStaleCalls } from "../lib/staleCalls.js";
 
 export const insightsRouter = Router();
 
@@ -48,6 +49,7 @@ insightsRouter.get("/insights", requireAuth, async (req, res) => {
   const since = new Date(Date.now() - days * 24 * 60 * 60_000);
 
   try {
+    await closeStaleCalls(companyId);
     const [calls, reviewer] = await Promise.all([
       prisma.call.findMany({
         where: { companyId, startedAt: { gte: since } },
