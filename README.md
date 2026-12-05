@@ -118,3 +118,7 @@ Migration `20261130200000_tenant_scoping_roles_api_keys` adds a required `compan
 - No UI or API to create a company or invite users; tenants are provisioned through the seed script or the database.
 - `callId` is unique across all companies. A second company reusing another's `callId` gets a 409 rather than its own row.
 - No rate limiting on `POST /api/auth/login` or `POST /api/events`.
+
+## License
+
+Released under the [MIT License](LICENSE).
