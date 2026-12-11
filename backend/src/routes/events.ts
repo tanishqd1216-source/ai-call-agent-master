@@ -4,9 +4,11 @@ import { logger } from "../lib/logger.js";
 import {
   eventIngestionSchema,
   callFieldsSchema,
+  commitmentPayloadSchema,
   transcriptPayloadSchema,
   turnPayloadSchema,
 } from "../lib/schemas.js";
+import { recordCommitment, recordCommitmentsFromCallEnd } from "../lib/commitments.js";
 import { maskPhoneNumbers } from "../lib/redact.js";
 import { maskSplitNumbersInCall } from "../lib/transcripts.js";
 import { requireApiKey } from "../middleware/requireApiKey.js";
@@ -78,6 +80,16 @@ eventsRouter.post("/events", requireApiKey("events:write"), async (req, res) => 
         await prisma.callEvent.create({
           data: { callId, eventType, payload: JSON.stringify(payload) },
         });
+        // Every promise made on the call comes once more with its end.
+        await recordCommitmentsFromCallEnd(callId, companyId, payload, at);
+        break;
+      }
+      case "commitment": {
+        const commitment = commitmentPayloadSchema.safeParse(payload);
+        if (!commitment.success) {
+          return res.status(400).json({ error: "invalid commitment", issues: commitment.error.issues });
+        }
+        await recordCommitment(callId, companyId, commitment.data, at);
         break;
       }
       case "transcript": {

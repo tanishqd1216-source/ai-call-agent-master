@@ -66,11 +66,62 @@ export type CallEvent = {
   createdAt: string;
 };
 
+export type CommitmentKind = "appointment" | "callback" | "follow_up";
+export type CommitmentStatus = "open" | "done" | "cancelled";
+
+// A promise the agent made on a call, kept until a person closes it.
+export type Commitment = {
+  id: string;
+  callId: string;
+  key: string;
+  kind: CommitmentKind;
+  what: string;
+  assignee: string | null;
+  dueAt: string;
+  // False when no time was said on the call and dueAt is the dashboard's default.
+  dueSaid: boolean;
+  dueText: string | null;
+  said: string | null;
+  source: "tool" | "speech";
+  status: CommitmentStatus;
+  closedAt: string | null;
+  closedBy: string | null;
+  note: string | null;
+  createdAt: string;
+};
+
+export type CommitmentWithCall = Commitment & {
+  call: { direction: string; owner: string | null; pet: string | null; clinic: string | null; startedAt: string };
+};
+
+export type CommitmentSummary = {
+  open: number;
+  overdue: number;
+  done: number;
+  cancelled: number;
+  // Done by the due moment, out of every promise done or overdue.
+  keptOnTime: number;
+  outOf: number;
+};
+
+export type CommitmentFilter = "open" | "overdue" | "done" | "cancelled" | "all";
+
+export type CommitmentsResponse = {
+  commitments: CommitmentWithCall[];
+  total: number;
+  limit: number;
+  offset: number;
+  summary: CommitmentSummary;
+  now: string;
+};
+
 export type CallDetail = Omit<CallSummary, "review"> & {
   turns: CallTurn[];
   events: CallEvent[];
   transcript: TranscriptLine[];
   review: CallReview | null;
+  // Absent from a backend older than the promises feature.
+  commitments?: Commitment[];
 };
 
 type Count<K extends string = string> = { key: K; count: number };
@@ -186,4 +237,26 @@ export function getStats(token: string): Promise<CallStats> {
 
 export function getInsights(token: string, days: 7 | 30 | 90): Promise<Insights> {
   return apiFetch<Insights>(token, `/api/insights?days=${days}`);
+}
+
+export function listCommitments(token: string, status: CommitmentFilter): Promise<CommitmentsResponse> {
+  return apiFetch<CommitmentsResponse>(token, `/api/commitments?status=${status}&limit=200`);
+}
+
+// Close a promise (done, or not needed) or open it again. Throws with the
+// response status, so the caller can tell a refusal (403) from a failure.
+export async function updateCommitment(
+  token: string,
+  id: string,
+  status: CommitmentStatus,
+): Promise<void> {
+  const res = await fetch(`${apiBaseUrl()}/api/commitments/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ status }),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw Object.assign(new Error(`Failed to update the promise (${res.status})`), { status: res.status });
+  }
 }

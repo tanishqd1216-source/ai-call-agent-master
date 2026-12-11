@@ -33,10 +33,11 @@ model Call {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  turns      CallTurn[]
-  events     CallEvent[]
-  transcript CallTranscriptLine[]
-  review     CallReview?
+  turns       CallTurn[]
+  events      CallEvent[]
+  transcript  CallTranscriptLine[]
+  review      CallReview?
+  commitments Commitment[]
 
   @@index([companyId, startedAt])
   @@index([direction])
@@ -74,6 +75,43 @@ model CallEvent {
   @@index([eventType])
 }
 
+// A promise the agent made on a call: an appointment, a callback, or work
+// handed to a team. The agent sends one "commitment" event per promise, and
+// the row stays open until a person marks it done or not needed. Without
+// this, a call could be reviewed as resolved on the strength of a promise
+// that nothing recorded and nobody was going to keep.
+model Commitment {
+  id        String  @id @default(cuid())
+  call      Call    @relation(fields: [callId], references: [callId], onDelete: Cascade)
+  callId    String
+  company   Company @relation(fields: [companyId], references: [id])
+  companyId String
+  // The agent's name for the promise within its call. The same promise sent
+  // again, or moved to another time, keeps its key.
+  key       String
+  kind      String // appointment | callback | follow_up
+  what      String
+  // Who has to act: "clinic", "agent", "finance team".
+  assignee  String?
+  dueAt     DateTime
+  // False when the agent named no time and dueAt is the dashboard's default.
+  dueSaid   Boolean @default(true)
+  // The time as it was said on the call: "6 PM tomorrow".
+  dueText   String?
+  // The agent's sentence, phone numbers masked. Empty for a tool booking.
+  said      String?
+  source    String // tool | speech
+  status    String @default("open") // open | done | cancelled
+  closedAt  DateTime?
+  closedBy  String?
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([callId, key])
+  @@index([companyId, status, dueAt])
+}
+
 // --- ERP access flow: login -> company verification -> department/agent picker ---
 
 model Company {
@@ -93,6 +131,7 @@ model Company {
   simulationRunner        SimulationRunner?
   callReviews             CallReview[]
   callReviewer            CallReviewer?
+  commitments             Commitment[]
   auditLogs               AuditLog[]
   invites                 UserInvite[]
   actingSessions          Session[]                @relation("SessionActingCompany")

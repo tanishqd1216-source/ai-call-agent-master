@@ -39,12 +39,41 @@ export const eventIngestionSchema = z.object({
     "call_ended",
     "error",
     "transcript",
+    "commitment",
   ]),
   timestamp: z.string().datetime().optional(),
   payload: z.record(z.string(), z.unknown()).optional().default({}),
 });
 
 export type EventIngestionInput = z.infer<typeof eventIngestionSchema>;
+
+// A promise the agent made on the call, sent as a "commitment" event when it
+// is made and again in the call_ended payload's `commitments` list.
+export const COMMITMENT_KINDS = ["appointment", "callback", "follow_up"] as const;
+export const COMMITMENT_STATUSES = ["open", "done", "cancelled"] as const;
+
+export const commitmentPayloadSchema = z.object({
+  // The agent's name for the promise within its call; sending the same key
+  // again updates the promise.
+  key: z.string().trim().min(1).max(200),
+  kind: z.enum(COMMITMENT_KINDS),
+  what: z.string().trim().min(1).max(500),
+  assignee: z.string().trim().max(100).nullish(),
+  // The moment it is due, with its offset: the agent knows the customer's
+  // time zone and the dashboard does not. Absent when no time was promised.
+  dueAt: z.string().datetime({ offset: true }).nullish(),
+  dueText: z.string().trim().max(200).nullish(),
+  said: z.string().trim().max(1000).nullish(),
+  source: z.enum(["tool", "speech"]),
+});
+
+export type CommitmentPayload = z.infer<typeof commitmentPayloadSchema>;
+
+// What a person can do to a promise from the dashboard.
+export const updateCommitmentSchema = z.object({
+  status: z.enum(COMMITMENT_STATUSES),
+  note: z.string().trim().max(500).optional(),
+});
 
 // Sign-in looks the address up; it does not need to be a deliverable email.
 // The platform admin's is "admin@meridian", which has no top-level domain.

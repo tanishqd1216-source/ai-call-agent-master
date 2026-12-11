@@ -15,6 +15,7 @@ import { insightsRouter } from "./routes/insights.js";
 import { usersRouter } from "./routes/users.js";
 import { auditRouter } from "./routes/audit.js";
 import { platformRouter } from "./routes/platform.js";
+import { commitmentsRouter } from "./routes/commitments.js";
 
 const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? "")
   .split(",")
@@ -52,6 +53,7 @@ export function createApp() {
   app.use("/api", usersRouter);
   app.use("/api", auditRouter);
   app.use("/api", platformRouter);
+  app.use("/api", commitmentsRouter);
 
   app.use(
     (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
