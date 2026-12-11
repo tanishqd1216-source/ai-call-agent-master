@@ -90,6 +90,8 @@ callsRouter.get("/calls/:callId", async (req, res) => {
         events: { orderBy: { createdAt: "asc" } },
         transcript: { orderBy: { seq: "asc" }, select: { seq: true, role: true, text: true } },
         review: true,
+        // What the agent promised on this call, soonest due first.
+        commitments: { orderBy: { dueAt: "asc" } },
       },
     });
     if (!call) {

@@ -5,15 +5,16 @@ import { requireSession } from "@/lib/auth";
 import { StatusBadge } from "@/components/StatusBadge";
 import { ResolvedBadge, SentimentBadge, ruleName } from "@/components/ReviewBadges";
 import { formatDateTime, formatDuration, formatSeconds } from "@/lib/format";
+import { PromiseList, canEditPromises } from "@/components/PromiseList";
 
 export default async function CallDetailPage({
   params,
 }: {
   params: Promise<{ callId: string }>;
 }) {
-  const { token } = await requireSession();
+  const session = await requireSession();
   const { callId } = await params;
-  const call = await getCall(token, callId);
+  const call = await getCall(session.token, callId);
 
   if (!call) {
     notFound();
@@ -47,6 +48,23 @@ export default async function CallDetailPage({
       <div>
         <h2 className="font-semibold tracking-tight mb-2">Review</h2>
         <ReviewCard call={call} />
+      </div>
+
+      <div>
+        <h2 className="font-semibold tracking-tight mb-2">Promises made on this call</h2>
+        {!call.commitments || call.commitments.length === 0 ? (
+          <div className="rounded-xl border border-border bg-surface ring-1 ring-white/5 p-4 text-sm text-muted-foreground">
+            The agent made no promise on this call that was recorded: no appointment booked, no callback, nothing
+            handed to a team. Calls from before 11 December 2026 were not checked for promises.
+          </div>
+        ) : (
+          <PromiseList
+            promises={call.commitments}
+            now={new Date()}
+            canEdit={canEditPromises(session.user.role)}
+            showCall={false}
+          />
+        )}
       </div>
 
       <div>

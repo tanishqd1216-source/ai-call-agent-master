@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronRight,
   Globe,
+  ListChecks,
   PhoneCall,
   Plug,
   ScrollText,
@@ -164,6 +165,18 @@ export function SidebarNav({
       >
         <PhoneCall className="h-4 w-4" />
         Call Summary
+      </Link>
+      <Link
+        href="/promises"
+        className={cn(
+          "flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+          pathname === "/promises"
+            ? "bg-sidebar-accent text-sidebar-foreground"
+            : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+        )}
+      >
+        <ListChecks className="h-4 w-4" />
+        Promises
       </Link>
       <Link
         href="/insights"
